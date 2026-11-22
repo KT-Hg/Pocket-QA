@@ -4,15 +4,19 @@ Built for manual testers, QA engineers, developers and product teams who want re
 
 
 ▸ RECORD AND REPLAY IN SECONDS
-• Press Record, use the page as usual, press Stop: your clicks and inputs become a saved test scenario
+• Press Record, use the page as usual, press Stop: your clicks and inputs become a saved test scenario, each step named after its field or button
+• While you record, a "● Recording" bar stays on the page; ✓ Check (or Alt + click) adds a check from the element you point at: its text, its value, that it is visible, or the URL
 • Replay one scenario, run several in sequence, loop N times, or schedule a run for later (once or every day)
+• Play only part of a scenario: from step N, up to step N, or just that step
+• Run as a phone or tablet, on Fast 4G, 3G, Slow 3G or offline
+• Recording and playback follow a new tab the page opens, and come back when it closes
 • Playback works inside iframes and continues where it left off after the page reloads
 • Undo / redo while editing, organise scenarios in folders, rename, duplicate and reorder steps by drag and drop
 
 
-▸ 17 ACTION TYPES
+▸ 18 ACTION TYPES
 • Click, type, hover, drag & drop, and open native dropdowns, including choosing an item by position or at random, even in long virtualised lists
-• Navigate to a URL, wait, or run your own JavaScript
+• Navigate to a URL, wait, run your own JavaScript, or switch to the tab the page opened and back
 • Upload files into file inputs and drag-and-drop zones
 • Read text, values or attributes from the page into variables
 • Take screenshots of the viewport, the full page or a single element during a run
@@ -24,7 +28,8 @@ Built for manual testers, QA engineers, developers and product teams who want re
 • 12 built-in checks: element exists / not exists / visible / hidden, text or value equals / contains, URL contains / equals, has class, has attribute
 • Condition: skip the next steps when a check is false
 • Switch: based on a variable's value, run another scenario, jump to another step, or run only the matching block of steps
-• Variables with ${name} syntax in selectors, values, URLs and scripts: Static, Random (letters, digits, mixed, date-time), Pick from a list, or Fallback
+• Variables with ${name} syntax in selectors, values, URLs and scripts: Static, Random, Pick from a list, or Fallback
+• Random test data: letters and digits, an email, a phone number, a full name, a number in a range, a date N days from today, a UUID, drawn by the same rules in the exported code
 • Global variables shared by all scenarios
 
 
@@ -34,6 +39,9 @@ Built for manual testers, QA engineers, developers and product teams who want re
 • Every run ends with a verdict: ✓ Passed, ✗ Failed (the app is wrong), ⚠ Test broken (a step could not run), ⏹ Stopped
 • See the result in a notification, on the toolbar badge and on the Last run card, with one line per failure such as: Expected text "Saved", got "Error"
 • One click creates a Markdown bug report with the page URL, browser and OS, steps to reproduce and a screenshot. Typed values and passwords stay hidden unless you choose to include them
+• Run history: the last runs of each scenario as dots, with "Flaky?" when a test fails and passes again unchanged, or "Failing since …" when it broke
+• A step that cannot find its element can be fixed during the run: Pick it on the page, and the run carries on
+• Locator check: steps whose fallback locators no longer point at the same element are listed, to update in one click
 
 
 ▸ DATA-DRIVEN TESTING WITH CSV
@@ -54,8 +62,9 @@ Plus JSON export / import of scenarios and folders, and full backup / restore of
 
 ▸ SCREENSHOTS AND IMAGE TOOLS
 • Capture the visible area, the full page, scrolling captures (vertical / horizontal), segments, a single element or a whole window
-• Crop and edit every capture; a standalone image editor opens images from the clipboard or a file
-• Pixel-level image diff to compare two screenshots
+• Every capture is also copied to the clipboard and kept under Recent captures: copy it again, edit it, save it again or compare it
+• Crop and edit every capture: arrows, boxes, text, blur, step numbers, redact and spotlight; a standalone image editor opens images from the clipboard or a file
+• Pixel-level image diff to compare two screenshots: changed pixels in pink, a drag line, blink, or side by side, even when the sizes differ
 • Optional watermark and file name prefix
 
 
@@ -71,6 +80,13 @@ Plus JSON export / import of scenarios and folders, and full backup / restore of
 • Techniques: equivalence partitioning and boundary value analysis, decision tables and MC/DC, NULL and three-valued logic, JOIN cardinality, grouping and paging
 • Edit the sample values in one panel and export the test cases to CSV or JSON
 • Understands MySQL, PostgreSQL and SQL Server syntax; everything runs locally in the page
+
+
+▸ API TESTS
+• Keep API requests in folders, send them and check what comes back: status, JSON paths, headers, body text and response time
+• Paste a cURL from DevTools or import a Postman collection; export back to Postman to run in CI with Newman
+• Environments (Dev, Staging…) with ${variables}; save a token from one response and use it in the next request
+• Bearer, Basic or API key auth set once on a folder; run a whole folder and get ✓ Passed / ✗ Failed / ⚠ Broken for each request
 
 
 ▸ DATABASE TEST SESSION FOR ADMINER
@@ -98,7 +114,7 @@ Pocket QA needs no account and contains no analytics or tracking. Your scenarios
 
 
 ▸ WHY THESE PERMISSIONS
-• Access to all websites: to record and replay tests on any site you choose to test
+• Access to all websites: to record and replay tests on any site you choose to test, and to send the API requests you write
 • Debugger: for trusted clicks on native dropdowns, full-page and element screenshots, file uploads and running your scripts. While it is in use, Chrome shows a bar saying the extension is debugging the browser; this is expected
 • Tabs, scripting and windows: to run each step in the right tab and frame and to open the editor windows
 • Storage: to save your scenarios and settings on your device
@@ -110,9 +126,9 @@ Pocket QA needs no account and contains no analytics or tracking. Your scenarios
 
 ▸ GET STARTED
 1. Open the page you want to test and click the Pocket QA icon
-2. Click Activate, then Start Recording
+2. Click Start Recording (turn Pocket QA on for the tab when it asks)
 3. Click and type as usual, then press Stop and name the scenario
-4. Add checks with Add Action → Assert
+4. Add checks with ✓ Check while you record, or Add Manual Action → Assert
 5. Press Play and read the verdict
 
 
