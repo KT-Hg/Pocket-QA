@@ -238,7 +238,8 @@ function openCheckMenu({ rect, title, items, onPick, onClose }) {
   const line = ['all:initial', 'display:flex', 'gap:6px', 'align-items:center', 'font-family:inherit'];
 
   const head = document.createElement('div');
-  head.style.cssText = line.join(';');
+  // all:initial leaves the title black: give it the theme's text colour, or it is unreadable on dark.
+  head.style.cssText = [...line, `color:${t.text}`].join(';');
   // textContent (_extSpan): the title names the element as the page does.
   head.append(_extSpan(title, ['flex:1 1 auto', 'min-width:0', 'font-size:12px', 'opacity:0.75',
     'white-space:nowrap', 'overflow:hidden', 'text-overflow:ellipsis']));
