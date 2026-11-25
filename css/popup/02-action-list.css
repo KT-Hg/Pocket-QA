@@ -715,5 +715,11 @@
 }
 .pr-menu button:hover, .pr-menu button:focus-visible { background: var(--secondary-bg); outline: none; }
 .pr-menu .pr-hint { padding: 4px 8px 2px; font-size: 11px; color: var(--muted); }
+.pr-menu .pr-sep { height: 1px; margin: 3px 4px; background: var(--border); }
+/* ⏸ A run pauses before this step: a red dot by its number, over the drag grip (the row still drags). */
+#actions li.action.bp > .index::before {
+  content: ""; position: absolute; left: -8px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px;
+  border-radius: 50%; background: var(--danger);
+}
 .confirm-modal-check { display: flex; align-items: flex-start; margin-top: 10px; text-align: left; }
 .confirm-modal-check input { margin-top: 2px; }

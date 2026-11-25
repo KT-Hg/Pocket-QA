@@ -561,6 +561,33 @@ const vrUndone = JSON.parse(JSON.stringify(fake.data.local.scenarios.vr1.actions
 await send('variables: redo after the rename', { type: 'REDO_ACTION', scenarioId: 'vr1' });
 const vrRedone = JSON.parse(JSON.stringify(fake.data.local.scenarios.vr1.actions));
 
+// ⏸ Go on / Step: taken from a page (the run panel's), but nothing waits — and a
+// page acts only on the run playing on it.
+await send('RUN_GO_ON with no run waiting', { type: 'RUN_GO_ON' });
+await send('from another tab: RUN_STEP reaches its handler, which does not take it', { type: 'RUN_STEP' }, {
+  sender: OTHER_TAB_SENDER, setup: () => { state.playback = { ...state.playback, tabId: 1 }; },
+});
+
+// ⏸ Steps added, removed and dragged take their pauses along (bg/playback/breakpoints.js movePauses).
+const wait = (v) => ({ type: 'wait', value: v });
+fake.data.local.scenarios.bpMove = { name: 'BpMove', actions: [wait('1'), wait('2'), wait('3'), wait('4')] };
+await new Promise((r) => chrome.storage.local.set({ breakpoints: { bpMove: [1, 3] } }, r));
+const pausesNow = () => fake.data.local.breakpoints?.bpMove ?? null;
+const bpSeen = {};
+await send('⏸ a step added at #1 moves the pauses down', { type: 'ADD_MANUAL_ACTION', scenarioId: 'bpMove', action: wait('0'), insertAt: 0 });
+bpSeen.added = pausesNow();
+await send('⏸ #3 removed: the pauses after it move up', { type: 'REMOVE_ACTION', scenarioId: 'bpMove', index: 2 });
+bpSeen.removed = pausesNow();
+await send('⏸ #4 dragged to the top takes its pause', { type: 'REORDER_ACTIONS', scenarioId: 'bpMove', newOrder: [3, 0, 1, 2] });
+bpSeen.dragged = pausesNow();
+await send('⏸ the step paused at removed: no pause left', { type: 'REMOVE_ACTION', scenarioId: 'bpMove', index: 0 });
+bpSeen.gone = pausesNow();
+test('⏸ pauses follow their steps when steps are added, removed or dragged', () => {
+  // Paused before "2" and "4" (#2, #4) → "0" added first → #3, #5 → #3 ("2") removed → #4 ("4") →
+  // dragged to the top → #1 → removed: none left.
+  assert.deepEqual(bpSeen, { added: [2, 4], removed: [3], dragged: [0], gone: null });
+});
+
 // ── compare ─────────────────────────────────────────────────────────────────
 const actual = JSON.parse(JSON.stringify(transcript));
 

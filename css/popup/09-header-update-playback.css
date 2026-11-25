@@ -231,6 +231,18 @@ body.update-locked .cap-edit-btn:hover { transform: none; }
   color: white;
 }
 
+/* ⏸ Pause while a run that can wait plays; ▶ Go on and ⤼ Step while it waits before a step, as on the page panel. */
+.now-playing-bar .now-playing-pause,
+.now-playing-bar .now-playing-go {
+  flex: 0 0 auto;
+  width: auto;
+  margin: 0;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.now-playing-bar:not(.halt) .now-playing-go { display: none; }
+.now-playing-bar:not(.can-pause) .now-playing-pause { display: none; }
+
 .now-playing-track {
   position: absolute;
   left: 0;

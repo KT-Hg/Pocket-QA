@@ -10,6 +10,7 @@
 import { state } from '../state.js';
 import { getScenarios, setScenarios, getStack, pushUndo, mutateScenarioActions, runExclusive } from '../storage.js';
 import { appendUnit, insertActions, remapAfterInsert, remapAfterRemove, remapAfterReorder, toggleDisabled } from '../../shared/switch-blocks.js';
+import { movePauses } from '../playback/breakpoints.js';
 
 /**
  * Index sanity check for the action-mutation handlers.
@@ -101,13 +102,14 @@ export const actionsHandlers = {
     // `insertAt`: a new Switch goes in front of the actions its cases run
     // (addIndex), the references to them shifted in the same step. `index` tells
     // the popup where it went.
-    let index = -1;
+    let index = -1, count = 1;
     const anchor = request.anchor && typeof request.anchor === 'object' ? request.anchor : null;
     const add = (a) => {
       if (unit || anchor) {
         const items = unit ? appendUnit(a, unit).slice(a.length) : [request.action];
         const placed = insertActions(a, items, anchor);
         index = placed.index;
+        count = items.length;
         return placed.actions;
       }
       if (_validIndex(request.insertAt, a.length)) {
@@ -119,7 +121,8 @@ export const actionsHandlers = {
     };
     if (request.scenarioId) {
       mutateScenarioActions(request.scenarioId, add)
-        .then(() => sendResponse({ success: true, index }))
+        // ⏸ The pauses at and after the new steps move down with their steps.
+        .then(() => { movePauses(request.scenarioId, { insertAt: index, count }); sendResponse({ success: true, index }); })
         .catch(() => sendResponse({ success: false }));
       return true;
     }
@@ -156,7 +159,7 @@ export const actionsHandlers = {
       mutateScenarioActions(request.scenarioId, (a) => {
         if (!_validIndex(request.index, a.length)) throw new Error("index out of range");
         return remapAfterRemove(a, request.index);
-      }).then(() => sendResponse({ success: true }))
+      }).then(() => { movePauses(request.scenarioId, { removeAt: request.index }); sendResponse({ success: true }); })
         .catch(() => sendResponse({ success: false }));
       return true;
     }
@@ -213,7 +216,7 @@ export const actionsHandlers = {
       mutateScenarioActions(request.scenarioId, (a) => {
         if (!_isPermutation(request.newOrder, a.length)) throw new Error("invalid reorder");
         return remapAfterReorder(a, request.newOrder, _move(a.length));
-      }).then(() => sendResponse({ success: true }))
+      }).then(() => { movePauses(request.scenarioId, { newOrder: request.newOrder }); sendResponse({ success: true }); })
         .catch(() => sendResponse({ success: false }));
       return true;
     }

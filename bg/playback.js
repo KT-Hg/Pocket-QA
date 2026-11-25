@@ -28,6 +28,7 @@ import { captureFailureShot } from './screenshot/capture-tab.js';
 import { withRunPanelHidden } from './run-panel.js';
 import { isAnyPlaybackActive, runClaimed, runPause } from './run-state.js';
 import { startKeepalive, stopKeepalive } from './playback/keepalive.js';
+import { pauseBefore } from './playback/breakpoints.js';
 import { notifyActionFailed, onActionFailed, recordFailure, FAIL_RETRY, FAIL_STOP } from './playback/failure-prompt.js';
 import { closeOpenSessions } from './cdp/session.js';
 import { holdRunSession, releaseRunSession } from './cdp/run-session.js';
@@ -261,11 +262,13 @@ function _watchRunTabs(tabRef, ctx, own) {
  * `tab`: the run's tab as a Switch case played one level up has it (steps/switch-tab.js):
  * { id, stack, opened, used, closedBack } — `id` moves with a ↗ Switch tab step, and
  * the levels share it. None: this call starts it on `tabId`.
+ * `pause`: a run somebody started by hand (Play, Resume, a part) waits before the
+ * steps set to pause, and after a ⤼ Step (playback/breakpoints.js).
  */
 export async function playActionsOnTab(tabId, actions, {
   vars = null, screenshotsResult = null, forceAutoSave = false, skipDownload = false,
   startFromIndex = 0, failedActions = null, depth = 0, endAtIndex = null, frames = null, strict = false,
-  screenshotNames = null, evidence = null, notes = null, tab = null,
+  screenshotNames = null, evidence = null, notes = null, tab = null, pause = false,
 } = {}) {
   if (depth > 10) {
     console.error('[PLAYBACK] Max switch/nested-scenario depth (10) exceeded — aborting branch');
@@ -277,6 +280,8 @@ export async function playActionsOnTab(tabId, actions, {
   const tabRef = tab || { id: tabId, stack: [], opened: [], used: new Set(), closedBack: 0 };
   // The tab the run plays on, for its panel there (bg/run-panel.js).
   state.playback.tabId = tabRef.id;
+  // ⏸ Pause on the panel and Now Playing: only a run that waits (playback/breakpoints.js).
+  if (pause) state.playback.canPause = true;
 
   // Where the run is, for the checkpoint: the scenario it started from, then each
   // other scenario a Switch case went into, innermost last. A block case plays
@@ -329,7 +334,7 @@ export async function playActionsOnTab(tabId, actions, {
       vars: nestedVars, screenshotsResult, screenshotNames, forceAutoSave, skipDownload, startFromIndex: start,
       failedActions, depth: depth + 1, endAtIndex: end, strict: other ? other.strict : strict,
       frames: other ? [..._frames, { scenarioId: other.scenarioId, actionIndex: start, endAtIndex: end }] : _frames,
-      evidence, notes, tab: tabRef,
+      evidence, notes, tab: tabRef, pause,
     }),
   });
 
@@ -339,6 +344,9 @@ export async function playActionsOnTab(tabId, actions, {
 
       state.playback.actionIndex = i;
       updateBadge();
+
+      // ⏸ Before the checkpoint: while it waits that is the step before, so a Resume starts (and waits) here.
+      if (pause && !actions[i]?.disabled && await pauseBefore(_otherId || state.playback.scenarioId, i, actions)) break;
 
       // Persist a checkpoint after every action so the popup can offer resume
       // if the tab reloads mid-playback (e.g. from a navigate action).
@@ -439,7 +447,7 @@ async function _resumeNested(tabId, scenarios, rootSwitchIdx, nested, { failedAc
         vars, screenshotsResult: null, forceAutoSave: false, skipDownload: false,
         startFromIndex: seg.start, failedActions, depth: k + 1, endAtIndex: end,
         frames: [...outer, { scenarioId, actionIndex: seg.start, endAtIndex }],
-        strict: scenarios[scenarioId].clickThrough === false, evidence, notes,
+        strict: scenarios[scenarioId].clickThrough === false, evidence, notes, pause: true,
       });
     }
   }
@@ -490,7 +498,7 @@ async function _resumeScenario(scenarioId, fromIndex, tabId, nested) {
       vars = await playActionsOnTab(tabId, actions, {
         vars, screenshotsResult: null, forceAutoSave: false, skipDownload: false,
         startFromIndex: seg.start, failedActions, depth: 0, endAtIndex: seg.end,
-        strict: scenario.clickThrough === false, evidence, notes,
+        strict: scenario.clickThrough === false, evidence, notes, pause: true,
       });
     }
     // Still active: not stopped, the tab not closed.
@@ -633,6 +641,7 @@ async function _playScenario(scenarioId, loopCount, loopDelay, givenTabId, how) 
       loopVars = await playActionsOnTab(tabId, actions, {
         vars: loopVars, screenshotsResult: null, forceAutoSave: false, skipDownload: false,
         startFromIndex: 0, failedActions, strict: scenario.clickThrough === false, evidence, notes,
+        pause: how === 'play',
       });
       if (loop < loops - 1 && loopDelay > 0) await runPause(loopDelay);
     }
@@ -703,7 +712,7 @@ async function _playRange(scenarioId, from, to, prelude) {
   const notes = [];
   const startedAt = Date.now();
   const strict = scenario.clickThrough === false;
-  const common = { screenshotsResult: null, forceAutoSave: false, skipDownload: false, failedActions, strict, evidence, notes };
+  const common = { screenshotsResult: null, forceAutoSave: false, skipDownload: false, failedActions, strict, evidence, notes, pause: true };
   let completed = false;
   try {
     let vars = null;

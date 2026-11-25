@@ -8,7 +8,7 @@ Bug và giới hạn đã thấy nhưng chưa sửa. Mỗi mục nên sửa ở 
 
 ## Còn lại sau đợt sửa review (2026-10)
 
-- **`content.js` có 2.829 dòng** (`wc -l`; 2.814 trước plan 23 — thêm 15 dòng cho 🎯 Pick it lúc chạy; từ 3.343; 2.273 trước khi thêm Element preview — 👁 và tên phần tử đã pick;
+- **`content.js` có 2.861 dòng** (`wc -l`; 2.854 trước nút ⏸ Pause của run panel; 2.846 trước plan 25 — thêm 8 dòng cho ▶ Go on / ⤼ Step của run panel; 2.814 trước plan 23 — thêm 15 dòng cho 🎯 Pick it lúc chạy; từ 3.343; 2.273 trước khi thêm Element preview — 👁 và tên phần tử đã pick;
   2.623 trước plan 22, thêm khoảng 70 dòng cho 🩹 `_locatorNote` và 120 dòng cho ✓ Check lúc ghi — menu của nó nằm ở
   `content-overlays.js`). Đợt plan 9 chuyển countdown, prompt khi action lỗi và thanh
   segment sang `content-overlays.js`, worker chỉ nạp khi cần (2.278 → 2.040), rồi thêm khoảng 100 dòng cho
@@ -95,8 +95,12 @@ Bug và giới hạn đã thấy nhưng chưa sửa. Mỗi mục nên sửa ở 
   Listener capture đặt ở `window` của trang vẫn thấy `pointerdown` / `mousedown` của cú bấm chọn; listener ở document
   trở xuống thì không.
 - **▶ Chạy một đoạn (plan 23):** chỉ hỏi về biến của Read DOM / Screenshot → Variable bị bỏ qua. Trạng thái khác mà các
-  bước trước tạo ra (đăng nhập, giỏ hàng, trang đang mở) thì không biết: trang phải đang ở đúng chỗ. Không có nút "Go on"
-  sau Play #1–#N: muốn đi tiếp thì Play from #N+1.
+  bước trước tạo ra (đăng nhập, giỏ hàng, trang đang mở) thì không biết: trang phải đang ở đúng chỗ. Play #1–#N vẫn kết
+  thúc run ở #N; muốn xem trang giữa chừng rồi đi tiếp trong cùng run thì dùng ● Pause before (plan 25).
+- **⏸ Điểm dừng (plan 25):** Undo, Restore, Import không dời điểm dừng (chèn / xoá / kéo bước thì có): chấm đỏ hiện
+  trên list, sai chỗ thì đặt lại. Thời gian dừng tính vào thời gian của run (Run history, thông báo). Sửa bước lúc đang
+  dừng: chỉ bước sắp chạy được đọc lại (mỗi lần dừng), không phải các bước sau; Switch thì không đọc lại. Điểm dừng
+  của scenario đã xoá còn lại trong `breakpoints` (vài byte). Ô "Step through" của ý tưởng không làm: ● ở #1 rồi ⤼ Step.
 - **🎯 Pick it (plan 23):** không có cho Drag & drop (hai phần tử), bước có Child Condition (selector là phần tử cha), Assert
   (Assert sai không dừng run) và bước không có phần tử. Locator có `${…}` bị thay bằng locator cố định của phần tử đã
   chọn (khung xác nhận nói trước). Thứ tự locator vẫn như lúc pick bằng form.

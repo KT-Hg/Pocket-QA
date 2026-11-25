@@ -339,19 +339,155 @@ export async function checkRunPanel(ctx) {
   check(hiddenAt > 0 && seen.slice(hiddenAt + 1).some((s) => s.startsWith('shown')) && ctx.browser.downloads().length - before === 1,
     'the screenshot step takes the panel off the screen, then puts it back', { seen, saved: ctx.browser.downloads().length - before });
 
-  // ■ Stop on the panel ends the run.
+  // ⏸ Pause on the panel: the step plays to its end ("pausing…"), then the run waits
+  // before the next with ▶ Go on / ⤼ Step; ■ Stop there ends it.
   await reloadTestPage(ctx);
-  const long = await makeScenario(ctx, 'e2e run panel stop', [{ type: 'wait', delay: 8000 }, { type: 'click', selector: '#bg2', selectors: { css: '#bg2' } }]);
+  await watch();
+  const long = await makeScenario(ctx, 'e2e run panel pause', [{ type: 'wait', delay: 2000 }, { type: 'click', selector: '#bg2', selectors: { css: '#bg2' } }]);
   await ctx.web.bringToFront();
   await ctx.send({ type: 'START_PLAYBACK_SCENARIO', scenarioId: long });
   const up = await pageSoon(ctx, `!!document.getElementById('__pqa_run')`, 5_000);
-  await clickAt(ctx, '#__pqa_run button');
+  const visible = `[...document.querySelectorAll('#__pqa_run button')].filter((b) => b.style.display !== 'none').map((b) => b.textContent).join(' ')`;
+  const playing = await pageSoon(ctx, `${visible}.includes('Pause') && ${visible}`, 3_000);
+  await clickAt(ctx, '#__pqa_run button:nth-of-type(3)'); // ⏸ Pause: ▶ Go on and ⤼ Step come first, hidden
+  const halted = await pageSoon(ctx, `document.getElementById('__pqa_run')?.textContent.includes('paused before #2') && ${visible}`, 5_000);
+  const pausing = (await ctx.web.evaluate('window.__panel')).some((s) => s.includes('pausing…'));
+  await clickAt(ctx, '#__pqa_run button:last-of-type'); // ■ Stop
   let st = null;
   for (let waited = 0; waited < 3_000; waited += POLL_MS) { st = await ctx.send({ type: 'GET_EXTENSION_STATUS' }); if (!st?.playing) break; await sleep(POLL_MS); }
   const gone = !!(await pageSoon(ctx, `!document.getElementById('__pqa_run')`, 3_000));
   const log = await ctx.web.evaluate('window.__log');
   if (st?.playing) await ctx.send({ type: 'STOP_PLAYBACK' });
-  check(up && !st?.playing && gone && !log.some((l) => l.startsWith('bg2')), "the panel's ■ Stop ends the run, and the panel goes", { up, playing: st?.playing, gone, log });
+  check(up && playing === '⏸ Pause ■ Stop' && pausing && halted === '▶ Go on ⤼ Step ■ Stop' && !log.some((l) => l.startsWith('bg2')),
+    "the panel's ⏸ Pause lets the step end (\"pausing…\"), then the run waits before the next with ▶ Go on / ⤼ Step", { up, playing, pausing, halted, log });
+  check(!st?.playing && gone && !log.some((l) => l.startsWith('bg2')),
+    "the panel's ■ Stop ends the run, and the panel goes", { playing: st?.playing, gone, log });
+}
+
+// ⏸ The row-number menu sets a pause: "● Pause before #3" puts a red dot by #3 and
+// keeps it for this machine (storage.local.breakpoints, not in the scenario); Play
+// waits before #3 and goes on as one run; the menu then offers to remove it.
+export async function checkBreakpoint(ctx) {
+  const click = (sel) => ({ type: 'click', selector: sel, selectors: { css: sel } });
+  await reloadTestPage(ctx);
+  const id = await makeScenario(ctx, 'e2e breakpoint', [click('#bg1'), click('#bg2'), click('#choiceA'), click('#choiceB')]);
+  const index = (n) => `document.querySelector('#actions li.action[data-index="${n - 1}"] > .index')`;
+  const menuItem = (text) => `[...document.querySelectorAll('.pr-menu button')].find((b) => b.textContent === ${JSON.stringify(text)})`;
+  const stored = () => ctx.ext.evaluate(`new Promise((r) => chrome.storage.local.get(['breakpoints', 'scenarios'], (x) => r({
+    at: x.breakpoints?.[${JSON.stringify(id)}] ?? null, inScenario: JSON.stringify(x.scenarios[${JSON.stringify(id)}]).includes('ause') })))`);
+  const dots = (popup) => popup.evaluate(`[...document.querySelectorAll('#actions li.action')].map((li) =>
+    li.classList.contains('bp') && getComputedStyle(li.querySelector('.index'), '::before').content !== 'none' ? 'o' : '-').join('')`);
+  let popup = await openPopup(ctx);
+  try {
+    await showScenario(popup, id);
+    await popup.evaluate(`${index(3)}.click()`);
+    await sleep(SETTLE_MS);
+    await popup.evaluate(`${menuItem('● Pause before #3')}.click()`);
+    await sleep(SETTLE_MS);
+    const set = { dots: await dots(popup), ...(await stored()), label: await popup.evaluate(`${index(3)}.getAttribute('aria-label')`) };
+    check(set.dots === '--o-' && JSON.stringify(set.at) === '[2]' && !set.inScenario && /pauses before it/.test(set.label),
+      '"● Pause before #3" puts a red dot by #3, kept outside the scenario', set);
+    if (popup.errors().length) fail(`popup errors: ${popup.errors().join(' | ')}`);
+    await popup.close();
+
+    // A popup opened again shows the dot; Play waits before #3, one run to the end.
+    popup = await openPopup(ctx);
+    await showScenario(popup, id);
+    const again = await dots(popup);
+    await popup.close();
+    await ctx.web.bringToFront();
+    await ctx.send({ type: 'START_PLAYBACK_SCENARIO', scenarioId: id });
+    let st = null;
+    for (let waited = 0; waited < 8_000 && st?.run?.counter !== 'paused before #3'; waited += POLL_MS) { await sleep(POLL_MS); st = await ctx.send({ type: 'GET_EXTENSION_STATUS' }); }
+    const before3 = await ctx.web.evaluate('window.__log.map((l) => l.split(" ")[0]).join(" ")');
+    await ctx.send({ type: 'RUN_GO_ON' });
+    for (let waited = 0; waited < 5_000; waited += POLL_MS) { await sleep(POLL_MS); if (!(await ctx.send({ type: 'GET_EXTENSION_STATUS' }))?.playing) break; }
+    const all = await ctx.web.evaluate('window.__log.map((l) => l.split(" ")[0]).join(" ")');
+    const last = await ctx.ext.evaluate(`new Promise((r) => chrome.storage.local.get(['lastRun', 'runHistory'], (x) => r({
+      completed: x.lastRun?.completed, history: (x.runHistory?.[${JSON.stringify(id)}] || []).length })))`);
+    check(again === '--o-' && st?.run?.counter === 'paused before #3' && before3 === 'bg1 bg2' && all === 'bg1 bg2 choiceA choiceB'
+      && last.completed === true && last.history === 1,
+    'Play waits before #3, then ▶ Go on plays to the end: one run in the history', { again, counter: st?.run?.counter, before3, all, last });
+
+    // The menu now removes it.
+    popup = await openPopup(ctx);
+    await showScenario(popup, id);
+    await popup.evaluate(`${index(3)}.click()`);
+    await sleep(SETTLE_MS);
+    await popup.evaluate(`${menuItem('○ Remove the pause at #3')}.click()`);
+    await sleep(SETTLE_MS);
+    const off = { dots: await dots(popup), ...(await stored()) };
+    check(off.dots === '----' && off.at === null, '"○ Remove the pause at #3" takes it away', off);
+
+    // A step added above #3 moves its pause down with it.
+    await popup.evaluate(`${index(3)}.click()`);
+    await sleep(SETTLE_MS);
+    await popup.evaluate(`${menuItem('● Pause before #3')}.click()`);
+    await sleep(SETTLE_MS);
+    if (popup.errors().length) fail(`popup errors: ${popup.errors().join(' | ')}`);
+    await popup.close();
+    await ctx.send({ type: 'ADD_MANUAL_ACTION', scenarioId: id, action: { type: 'wait', value: '10', delay: 0 }, insertAt: 0 });
+    popup = await openPopup(ctx);
+    await showScenario(popup, id);
+    const moved = { dots: await dots(popup), ...(await stored()) };
+    check(moved.dots === '---o-' && JSON.stringify(moved.at) === '[3]', 'a step added above #3 moves the pause to #4 with its step', moved);
+    if (popup.errors().length) fail(`popup errors: ${popup.errors().join(' | ')}`);
+  } finally {
+    await closeQuietly(popup);
+    if ((await ctx.send({ type: 'GET_EXTENSION_STATUS' }))?.playing) await ctx.send({ type: 'STOP_PLAYBACK' });
+    await ctx.ext.evaluate(`chrome.storage.local.remove('breakpoints')`);
+  }
+}
+
+// ⏸ A run waiting before a step (bg/playback/breakpoints.js): the page panel and the
+// popup's Now Playing say so and offer ▶ Go on and ⤼ Step; ⤼ Step from the popup plays
+// one step and waits again, ▶ Go on from the page plays to the end. The pause is set in
+// storage here; the row-number menu that sets it has its own check.
+export async function checkPausePanel(ctx) {
+  const click = (sel) => ({ type: 'click', selector: sel, selectors: { css: sel } });
+  await reloadTestPage(ctx);
+  const id = await makeScenario(ctx, 'e2e pause', [click('#bg1'), click('#bg2'), click('#choiceA')]);
+  await ctx.ext.evaluate(`chrome.storage.local.set({ breakpoints: { ${JSON.stringify(id)}: [1] } })`);
+  const panel = `(() => { const p = document.getElementById('__pqa_run'); return p && {
+    text: p.textContent, buttons: [...p.querySelectorAll('button')].filter((b) => b.style.display !== 'none').map((b) => b.textContent) }; })()`;
+  const clicked = () => ctx.web.evaluate('window.__log.map((l) => l.split(" ")[0]).join(" ")');
+  let popup = null;
+  try {
+    await ctx.web.bringToFront();
+    await ctx.send({ type: 'START_PLAYBACK_SCENARIO', scenarioId: id });
+    const first = await pageSoon(ctx, `${panel}?.text.includes('paused before #2') && ${panel}`, 8_000);
+    const before2 = await clicked();
+    check(first && first.buttons.join(' ') === '▶ Go on ⤼ Step ■ Stop' && before2 === 'bg1',
+      'a run waits before the step: the page panel says "paused before #2", with ▶ Go on, ⤼ Step and ■ Stop', { first, clicked: before2 });
+
+    popup = await openPopup(ctx);
+    await sleep(POPUP_SETTLE_MS);
+    const bar = await popup.evaluate(`(() => { const vis = (id) => getComputedStyle(document.getElementById(id)).display !== 'none';
+      return { step: document.getElementById('nowPlayingStep').textContent, go: vis('nowPlayingGoOn'), stepOn: vis('nowPlayingStepOn') }; })()`);
+    check(bar.step === 'paused before #2' && bar.go && bar.stepOn, "the popup's Now Playing says so too, with ▶ Go on and ⤼ Step", bar);
+    await popup.evaluate(`document.getElementById('nowPlayingStepOn').click()`);
+    const second = await pageSoon(ctx, `${panel}?.text.includes('paused before #3') && ${panel}`, 5_000);
+    const before3 = await clicked();
+    check(second && before3 === 'bg1 bg2', "⤼ Step in the popup plays #2, then the run waits before #3", { second, clicked: before3 });
+    const barAfter = await popup.evaluate(`document.getElementById('nowPlayingStep').textContent`);
+    if (popup.errors().length) fail(`popup errors: ${popup.errors().join(' | ')}`);
+    await popup.close();
+    popup = null;
+
+    await ctx.web.bringToFront();
+    await clickAt(ctx, '#__pqa_run button'); // ▶ Go on, the first
+    let st = null;
+    for (let waited = 0; waited < 5_000; waited += POLL_MS) { st = await ctx.send({ type: 'GET_EXTENSION_STATUS' }); if (!st?.playing) break; await sleep(POLL_MS); }
+    const gone = !!(await pageSoon(ctx, `!document.getElementById('__pqa_run')`, 3_000));
+    const all = await clicked();
+    const last = await ctx.ext.evaluate(`new Promise((r) => chrome.storage.local.get('lastRun', (x) => r(x.lastRun)))`);
+    check(!st?.playing && gone && all === 'bg1 bg2 choiceA' && last?.completed === true && barAfter === 'paused before #3',
+      "▶ Go on on the page plays to the end: one run, completed", { playing: st?.playing, gone, clicked: all, completed: last?.completed, barAfter });
+  } finally {
+    if (popup) await closeQuietly(popup);
+    if ((await ctx.send({ type: 'GET_EXTENSION_STATUS' }))?.playing) await ctx.send({ type: 'STOP_PLAYBACK' });
+    await ctx.ext.evaluate(`chrome.storage.local.remove('breakpoints')`);
+  }
 }
 
 // ■ Stop in a long Wait, or in a step's long delay, then Play at once: the new run
@@ -600,7 +736,7 @@ export async function checkPlayRange(ctx) {
   await popup.evaluate(`${index(3)}.click()`);
   await sleep(SETTLE_MS);
   const menu = await popup.evaluate(`[...document.querySelectorAll('.pr-menu button')].map((b) => b.textContent)`);
-  check(asButton === 'button' && JSON.stringify(menu) === '["▶ Play from #3","▶ Play #1–#3","▶ Play only #3"]',
+  check(asButton === 'button' && JSON.stringify(menu) === '["▶ Play from #3","▶ Play #1–#3","▶ Play only #3","● Pause before #3"]',
     'a saved scenario\'s row number opens Play from / up to / only that step', { asButton, menu });
   await popup.evaluate(`${index(4)}.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))`);
   await sleep(SETTLE_MS);
@@ -759,6 +895,7 @@ export const CHECKS = [
   ['run-as', '📱 Run as a device and on a slower network', checkRunAs],
   ['pick-on-failure', '🎯 Pick it on a failed step\'s prompt', checkPickOnFailure],
   ['play-range', '▶ Play from / up to / only a step, from the row numbers', checkPlayRange],
+  ['breakpoint', '⏸ ● Pause before a step, from the row numbers', checkBreakpoint],
   ['locator-check', '🩹 Steps whose locators disagree, and taking them again', checkLocatorCheck],
   ['run-history', '📈 The last runs of a scenario on the Last run card', checkRunHistory],
   ['overlays', 'The countdown, failed-action prompt and segment bar, loaded when needed', checkOverlays],
@@ -768,7 +905,8 @@ export const CHECKS = [
   ['last-run-switch', 'A failure in the scenario a Switch played leads there', checkLastRunSwitch],
   ['no-checks', 'A run with no Assert says it checked nothing', checkNoChecks],
   ['last-run-live', 'The Last run card hides while a run is on', checkLastRunLive],
-  ['run-panel', 'The run panel on the page: progress, off for a screenshot, its Stop', checkRunPanel],
+  ['run-panel', 'The run panel on the page: progress, off for a screenshot, its Pause and Stop', checkRunPanel],
+  ['pause-panel', '⏸ A run waiting before a step: ▶ Go on and ⤼ Step, on the page and in the popup', checkPausePanel],
   ['stop-then-play', 'Play right after ■ Stop in a long Wait or delay', checkStopThenPlay],
   ['run-group', 'Sequence, schedule and CSV run in one group on Record & Play', checkRunGroup],
 ];

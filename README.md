@@ -327,6 +327,27 @@ a Resume does. A Read DOM or Screenshot → Variable step left out sets its vari
 it the popup asks first, with **Play #k first** ticked (`prelude`). The run is kept as the Last run with `part`
 (“▶ #8–#9 only”, and in the bug report) and never in the run history. `popup/run/play-range.js`.
 
+### Pause before a step (⏸)
+
+The same menu has **● Pause before #N** (a red dot by the number) and, on a step with one, **○ Remove the pause at
+#N**. A run somebody started by hand — Play, Resume, a part — waits before that step, and stays the same run: one Last
+run, one line of history, its variables kept. The page's run panel and the popup's Now Playing turn amber, “paused
+before #N”, with **▶ Go on** (on to the next pause), **⤼ Step** (this step, then wait again) and **■ Stop**; the badge
+shows `II`. A sequence, a CSV run and a scheduled run never wait. A step switched off never pauses (⤼ Step goes on to
+the next one); a Retry or 🎯 Pick it on a failed step plays it again without pausing. A pause in another scenario a
+Switch plays counts by that scenario's numbers.
+
+While such a run plays, the run panel and Now Playing have **⏸ Pause** too: the step playing ends (“pausing…”), then
+the run waits before the next one as at a red dot — ▶ Go on, ⤼ Step, ■ Stop (`RUN_PAUSE`, `pauseNext()` in
+`bg/playback/breakpoints.js`). A sequence, a CSV run and a scheduled run have no Pause.
+
+The pauses are this machine's (`breakpoints`: `{ [scenarioId]: [0-based index, …] }` in `chrome.storage.local`), not
+part of the scenario, a backup or an export. Steps added, removed or dragged take their pauses along; Undo, Restore and
+Import do not. The checkpoint while a run waits is the step before, so a Resume after the worker restarts starts at the
+paused step and waits there again. A step edited in the popup while the run waits before it plays edited — unless steps
+were added or removed meanwhile, or it is a Switch: then the run plays it as it was, and a notification says so.
+`RUN_GO_ON` / `RUN_STEP` (a page may send them only for the run on its tab); `bg/playback/breakpoints.js`.
+
 ### Run as (📱)
 
 **Run as**, under Loop, keeps a device and a network on the scenario (`runAs: { device, network }`,
@@ -1241,6 +1262,7 @@ IndexedDB — FastRecorder_DbtoolsSnapshots (disk, no hard quota)
 | `lastRun` | `object` | The last Play or Resume: verdict, failures (the first with `url`, `at`, `loop`, `trace`), loops, `completed`, its actions as saved, and its 🩹 `notes` |
 | `lastRunShot` | `string` | That run's first-failure screenshot, a JPEG data URL; absent when it had none |
 | `lastRunDismissed` | `number` | The `endedAt` of the run whose Last run card × hid |
+| `breakpoints` | `object` | `{ [scenarioId]: [index, …] }`: the steps a run pauses before (0-based) — see [Pause before a step](#pause-before-a-step-) |
 | `runHistory` | `object` | `{ [scenarioId]: [entry, …] }`, oldest first, 20 per scenario: `how`, `status`, `startedAt`, `endedAt`, the first failure in short, `fp` (the actions' fingerprint), `rows` for a CSV run — see [Run history](#run-history) |
 | `hl_v1` | `Record<url, Highlight[]>` | Saved highlights, keyed by the *normalized* URL (a matching pattern, else the page URL minus any `#anchor`). Each entry keeps `srcUrl` — the page it was made on — so the whole store can be re-grouped when patterns change |
 | `hl_patterns_v1` | `string[]` | URL patterns grouping pages under one shared highlight set |

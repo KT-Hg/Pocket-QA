@@ -18,6 +18,8 @@
    "tabs.onRemoved.addListener []",
    "windows.onRemoved.addListener []",
    "runtime.onMessage.addListener []",
+   "storage.local.get [\"breakpoints\"]",
+   "storage.onChanged.addListener []",
    "windows.onRemoved.addListener []",
    "runtime.onMessage.addListener []",
    "tabs.onCreated.addListener []",
