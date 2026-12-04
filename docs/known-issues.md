@@ -119,6 +119,13 @@ Bug và giới hạn đã thấy nhưng chưa sửa. Mỗi mục nên sửa ở 
   trong clipboard không có watermark (file đã lưu thì có).
 - **🖼 Recent captures (plan 24):** không nằm trong Backup / Restore (tới 50 MB ảnh). Ảnh chỉ ở máy này, trong IndexedDB
   của extension; gỡ extension là mất.
+- **📱 All sizes (plan 26):** trang không được tải lại ở mỗi cỡ. CSS (bề rộng, `hover`, `pointer`) đổi theo cỡ ngay,
+  nhưng trang chọn layout theo user agent lúc tải (server trả HTML khác cho điện thoại) thì vẫn giữ layout desktop —
+  với trang như vậy, dùng 📱 Run as và bước Screenshot full page. Ảnh chụp ở 1x (theo CSS px), không nét bằng 2x / 3x
+  của máy thật. Luôn lưu vào thư mục `<prefix>_sizes_<giờ>/`, kể cả khi bật "Ask where to save": nếu hỏi thì sẽ là năm
+  hộp Save As. Phần tử gây tràn ngang được tìm trong DOM thường, không tìm trong shadow root. Không chạy khi có run đang
+  chạy. Trong Edge headless (e2e), sau mỗi lần debugger tách khỏi tab thì trang hẹp đi bằng bề rộng một thanh cuộn
+  (1000 → 968 px); chụp Full cũng bị như vậy.
 - **🖍 Highlight vẽ bằng CSS Custom Highlight API (plan 24):** trang tự đổi chữ bên trong một đoạn đã tô thì Range co lại
   và highlight không hiện nữa (trang thì vẫn đúng); lần khôi phục sau tìm lại theo chữ đã lưu. Highlight chỉ có thể
   tô nền, màu chữ, gạch chân — không viền, không bo góc. Bấm vào chữ đã tô lúc **đang ghi** thì trang nhận click, không

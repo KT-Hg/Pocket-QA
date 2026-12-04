@@ -17,10 +17,16 @@
  *   image-editor  ① places numbered circles and Undo takes the last one back, number and
  *                 all; ▮ Redact fills a box solid black; ◎ Spotlight dims what is outside
  *                 its box; saving copies the edited picture and keeps it in Recent
+ *   sizes         📱 All sizes on a page for phones whose #wide sticks out at 360 px: four
+ *                 pictures and a sheet in one folder, without asking where (Ask is on); only
+ *                 360 scrolls sideways, #wide named, a box that clips its content not counted;
+ *                 the sheet in Recent and on the clipboard; the page given back as it was
+ *                 (width, scroll, user agent); the popup's button toasts the width
  */
 
+import { join } from 'node:path';
 import { sleep } from '../lib/cdp-browser.mjs';
-import { POPUP_SETTLE_MS, SETTLE_MS, check, openPopup } from './harness.mjs';
+import { POLL_MS, POPUP_SETTLE_MS, SETTLE_MS, check, openPopup, pngSize, reloadTestPage } from './harness.mjs';
 
 const RECENT = `import('/shared/recent-captures.js')`;
 
@@ -242,9 +248,80 @@ export async function checkImageEditor(ctx) {
   }
 }
 
+// 📱 All sizes: four full captures, at 1x, then a sheet. About 3 s a size.
+const SIZES_TIMEOUT_MS = 90_000;
+const SIZES_PAGE = `<h1>Sizes</h1>
+<div id="wide" style="width:380px;height:40px;padding:0;background:#fc0">wide</div>
+<div id="clipbox" style="overflow:hidden"><div id="clipped" style="width:600px;height:20px">clipped</div></div>
+<div style="height:1600px">tall</div>`;
+
+export async function checkSizes(ctx) {
+  // Ask is on: All sizes saves to its folder all the same, five dialogs being no choice.
+  await ctx.ext.evaluate(`chrome.storage.sync.set({ screenshotSaveMode: 'ask', screenshotPrefix: 'e2e' })`);
+  await clearAll(ctx);
+  await clipboardReady(ctx);
+  try {
+    // A page laid out for phones; #wide (8 + 380 px) sticks out at 360 and fits at 390.
+    const before = await ctx.web.evaluate(`(() => {
+      document.head.insertAdjacentHTML('beforeend', '<meta name="viewport" content="width=device-width">');
+      document.body.innerHTML = ${JSON.stringify(SIZES_PAGE)};
+      window.scrollTo(0, 200);
+      return { w: innerWidth, y: scrollY, ua: navigator.userAgent };
+    })()`);
+    const files = ctx.browser.downloads();
+    const r = await ctx.ext.evaluate(`new Promise((res) => chrome.runtime.sendMessage({ type: 'TAKE_SCREENSHOT_SIZES', tabId: ${ctx.webTabId} }, (x) => res(x ?? null)))`, SIZES_TIMEOUT_MS);
+    const after = await ctx.web.evaluate(`({ w: innerWidth, y: scrollY, ua: navigator.userAgent, coarse: matchMedia('(pointer: coarse)').matches })`);
+    const added = ctx.browser.downloads().filter((f) => !files.includes(f)).map((f) => f.split('\\').join('/')).sort();
+    const folders = new Set(added.map((f) => f.slice(0, f.lastIndexOf('/'))));
+    const names = added.map((f) => f.slice(f.lastIndexOf('/') + 1));
+    const sizes = Object.fromEntries(added.map((f) => [f.slice(f.lastIndexOf('/') + 1), pngSize(join(ctx.browser.downloadDir, f))]));
+
+    check(r?.success && r.sizes?.map((s) => s.width).join() === '360,390,820,1280'
+      && r.sizes[0].overflow?.culprit === 'div#wide' && r.sizes[0].overflow?.scrollWidth === 388
+      && r.sizes.slice(1).every((s) => s.overflow === null) && /⚠ 360 px: the page is 388 px wide \(div#wide\)/.test(r.note),
+    'only 360 px scrolls sideways, and #wide is what sticks out; a box that clips its content does not count', r);
+    check(folders.size === 1 && [...folders][0].includes('e2e_sizes_')
+      && names.join() === ['1280-desktop.png', '360-galaxy-s20.png', '390-iphone-14.png', '820-ipad.png', 'sheet.png'].join()
+      && sizes['360-galaxy-s20.png']?.width === 388 && sizes['390-iphone-14.png']?.width === 390
+      && sizes['820-ipad.png']?.width === 820 && sizes['1280-desktop.png']?.width === 1280
+      && sizes['360-galaxy-s20.png'].height >= 1600 && sizes['sheet.png']?.width > 388 + 390 + 820 + 1280,
+    'four pictures, each as wide as its page, and a sheet of them, in one folder — Ask on, nothing asked', { added, sizes });
+    const [newest] = await recentList(ctx);
+    check(newest?.kind === 'Sizes' && newest.id === r?.recentId && r?.copied
+      && (await clipboardImage(ctx)) === `image/png ${newest.w}x${newest.h}` && newest.w === sizes['sheet.png']?.width,
+    'the sheet goes into Recent captures and onto the clipboard', { newest, r });
+    // Not as wide as before: headless Edge narrows a page by a scrollbar's width once any
+    // debugger session has come and gone (a Full capture does it too) — but no size's width.
+    check(![360, 390, 820, 1280].includes(after.w) && after.w > 900 && after.y === before.y && after.ua === before.ua && !after.coarse,
+      'the page is given back: no width of a size, where it was scrolled, its user agent, no touch', { before, after });
+
+    // The popup's button: the result toast says the width.
+    const popup = await captureTab(ctx);
+    try {
+      await popup.evaluate(`document.getElementById('screenshotSizes').click()`);
+      // The page in front, as under a real popup: a hidden tab gets no animation frames.
+      await ctx.web.bringToFront();
+      let toast = '';
+      for (let waited = 0; !/Saved:|failed|playing/.test(toast) && waited < SIZES_TIMEOUT_MS; waited += POLL_MS) {
+        await sleep(POLL_MS);
+        toast = await popup.evaluate(`document.getElementById('toast').textContent`);
+      }
+      check(/Saved: e2e_sizes_.*\/sheet\.png — ⚠ 360 px: the page is 388 px wide \(div#wide\)/.test(toast)
+        && await popup.evaluate(`document.getElementById('toast').classList.contains('toast-warn')`),
+      "the popup's 📱 All sizes toasts the width that scrolls sideways", toast);
+    } finally {
+      await popup.close();
+    }
+  } finally {
+    await ctx.ext.evaluate(`chrome.storage.sync.set({ screenshotSaveMode: 'auto' })`);
+    await reloadTestPage(ctx);
+  }
+}
+
 export const CHECKS = [
   ['capture-copy', 'Captures go onto the clipboard and into Recent', checkCaptureCopy],
   ['recent', 'Recent captures: listed, copied, removed', checkRecent],
   ['image-diff', 'Image Diff: sizes, drag, a box left out', checkImageDiff],
   ['image-editor', 'Image editor: step numbers, redact, spotlight, copy on save', checkImageEditor],
+  ['sizes', '📱 All sizes: four widths, the one that scrolls sideways, a sheet', checkSizes],
 ];

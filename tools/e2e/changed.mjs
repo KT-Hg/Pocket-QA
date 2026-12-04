@@ -34,7 +34,10 @@ const RULES = [
   // A capture and what follows it: the clipboard, Recent captures, Image Diff, the editor.
   [['bg/screenshot/', 'bg/screenshot.js', 'bg/handlers/capture.js', 'popup/capture/', 'popup/screenshots.js',
     'shared/recent-captures.js', 'shared/pixel-diff.js', 'editor.js', 'editor.html', 'css/editor.css',
-    'capture-window.js', 'capture-window.html', 'css/popup/08-capture.css'], ['locate', 'capture']],
+    'capture-window.js', 'capture-window.html', 'css/popup/08-capture.css', 'shared/capture-sizes.js'], ['locate', 'capture']],
+  // The debugger session a Run as run holds, and the device a capture lays a page out as
+  // (📱 All sizes): Run as (run), the CDP steps (locate), the captures (capture).
+  [['bg/cdp/run-session.js'], ['locate', 'run', 'capture']],
   [['popup/csv/', 'bg/handlers/csv.js', 'popup/lib/zip-writer.js'], ['csv', 'run']],
   [['popup/export/', 'popup/export-modal.js', 'popup/export-bookmarklet.js', 'popup/export-selenium.js',
     'popup/export-playwright.js', 'popup/export-robot.js', 'popup/export-java.js'], ['export', 'export-run']],

@@ -1,7 +1,7 @@
 /**
  * screenshot.js — screen capture in the worker: the public functions, and the
  * listener for the capture messages (TAKE_SCREENSHOT, …_FULL, …_SCROLL_V / H,
- * …_ELEMENT).
+ * …_ELEMENT, …_SIZES).
  *
  * The work is in bg/screenshot/:
  *   visible.js  full-page.js  element.js   the three ways a tab is captured
@@ -12,6 +12,7 @@
  *   report.js  countdown.js                the result toast / notification; the countdown
  *   settings.js                            save mode and file-name prefix
  *   window.js                              window capture (own listener, loaded by background.js)
+ *   sizes.js                               📱 All sizes: Full at each size, and a sheet of them
  *
  * All three capture functions go through queueScreenshot(tabId, fn) so
  * concurrent requests on the same tab are serialized — preventing debugger-session
@@ -39,6 +40,7 @@ import { takeFullPageScreenshot } from './screenshot/full-page.js';
 import { takeElementScreenshot } from './screenshot/element.js';
 import { runCountdown } from './screenshot/countdown.js';
 import { afterCapture } from './screenshot/after-capture.js';
+import { takeSizeScreenshots } from './screenshot/sizes.js';
 
 export {
   takeVisibleScreenshot, takeFullPageScreenshot, takeElementScreenshot,
@@ -49,7 +51,7 @@ export {
 /* ── Screenshot Message Handler ─────────────────────────────────────────────── */
 
 const FULL_TYPES   = ['TAKE_SCREENSHOT_FULL', 'TAKE_SCREENSHOT_SCROLL_V', 'TAKE_SCREENSHOT_SCROLL_H'];
-const ALL_SS_TYPES = [...FULL_TYPES, 'TAKE_SCREENSHOT', 'TAKE_SCREENSHOT_ELEMENT'];
+const ALL_SS_TYPES = [...FULL_TYPES, 'TAKE_SCREENSHOT', 'TAKE_SCREENSHOT_ELEMENT', 'TAKE_SCREENSHOT_SIZES'];
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (!ALL_SS_TYPES.includes(request.type)) return;
@@ -101,6 +103,22 @@ function handleScreenshotRequest(request, sender, sendResponse) {
           sendResponse(result);
           reportCaptureResult(result, { fromHotkey: !!request.fromHotkey, label: 'Element screenshot' });
         });
+    });
+    return;
+  }
+
+  if (request.type === 'TAKE_SCREENSHOT_SIZES') {
+    readCaptureSettings(({ prefix }) => {
+      // One ESC for the whole series: a size cancelled ends it (screenshot/sizes.js).
+      tabMsg(tabId, { type: 'FULL_CAPTURE_STATE', active: true }).catch(() => {});
+      takeSizeScreenshots(tabId, { prefix })
+        .catch((e) => ({ error: e.message }))
+        .then((result) => afterCapture(tabId, result, 'Sizes', { fromHotkey: !!request.fromHotkey }))
+        .then((result) => {
+          sendResponse(result);
+          reportCaptureResult(result, { fromHotkey: !!request.fromHotkey, label: 'All sizes' });
+        })
+        .finally(() => tabMsg(tabId, { type: 'FULL_CAPTURE_STATE', active: false }).catch(() => {}));
     });
     return;
   }

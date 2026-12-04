@@ -217,6 +217,50 @@ export const frameRectsFn = () => {
 };
 
 /**
+ * Whether the page is wider than its viewport — a sideways scroll — and what sticks
+ * out: null, or { scrollWidth, viewport, culprit, box }. `culprit` is the outermost
+ * element past the right edge that no ancestor clips (overflow-x other than visible),
+ * the one reaching furthest when there are several, named `tag#id` or
+ * `tag.class.class`; `box` is where it is, in page px. Run through CDP by 📱 All sizes
+ * once the page is laid out at a size (screenshot/full-page.js). Shadow roots are not
+ * walked.
+ */
+export const overflowFn = () => {
+  const root = document.documentElement;
+  const body = document.body;
+  const viewport = root.clientWidth;
+  const scrollWidth = Math.max(root.scrollWidth, body ? body.scrollWidth : 0);
+  if (!body || scrollWidth <= viewport + 1) return null;
+  const past = (el) => el.getBoundingClientRect().right > viewport + 1;
+  const clipped = (el) => {
+    for (let a = el.parentElement; a && a !== body; a = a.parentElement) {
+      if (getComputedStyle(a).overflowX !== 'visible') return true;
+    }
+    return false;
+  };
+  let worst = null;
+  for (const el of body.querySelectorAll('*')) {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.right <= viewport + 1) continue;
+    if (el.parentElement !== body && past(el.parentElement)) continue;
+    if (clipped(el)) continue;
+    if (!worst || r.right > worst.r.right) worst = { el, r };
+  }
+  const name = (el) => {
+    const tag = el.tagName.toLowerCase();
+    if (el.id) return `${tag}#${el.id}`;
+    const cls = [...el.classList].slice(0, 2);
+    return cls.length ? `${tag}.${cls.join('.')}` : tag;
+  };
+  const r = worst && worst.r;
+  return {
+    scrollWidth, viewport,
+    culprit: worst ? name(worst.el) : '',
+    box: r ? { x: Math.round(r.left + scrollX), y: Math.round(r.top + scrollY), width: Math.round(r.width), height: Math.round(r.height) } : null,
+  };
+};
+
+/**
  * Inject and run `fn` in the tab's main-frame context via the Scripting API.
  * `fn` is serialised, so it cannot close over anything — pass values it needs via
  * `args`. Errors are swallowed — callers that need the result should use `tabMsg`.
@@ -267,6 +311,7 @@ export const CDP_UNPIN_STICKY = `(${src(unpinStickyFn)})()`;
 export const cdpLoadLazy = (maxMs) => `(${src(loadLazyFn)})(${Number(maxMs) || 0})`;
 export const CDP_RESTORE_LAZY = `(${src(restoreLazyFn)})()`;
 export const CDP_FRAME_RECTS = `(${src(frameRectsFn)})()`;
+export const CDP_OVERFLOW = `(${src(overflowFn)})()`;
 
 export const CDP_HIDE_SCROLLBAR = `(function(){
   if(!document.getElementById('__ext_no_scroll')){

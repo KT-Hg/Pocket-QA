@@ -27,16 +27,19 @@ export function initNotices() {
       // Nothing is saved yet: the editor saves, and says so itself.
       showToast('Opening editor…', 'info');
     } else if (result?.success) {
-      const saved = (result.partial ? 'Saved partial capture: ' : 'Saved: ') + (result.filename || 'screenshot');
+      // `note`: what 📱 All sizes found — `warn` when the page scrolls sideways at a width.
+      const saved = (result.partial ? 'Saved partial capture: ' : 'Saved: ') + (result.filename || 'screenshot')
+        + (result.note ? ` — ${result.note}` : '');
+      const kind = result.warn ? 'warn' : 'success';
       // The popup is open, so it is the focused page that can write the clipboard
       // (bg/screenshot/after-capture.js): it copies the capture from Recent.
       if (result.copyBy === 'popup' && result.recentId != null) {
         copyRecentToClipboard(result.recentId).then(
-          () => showToast(`${saved} · copied to clipboard`, 'success'),
+          () => showToast(`${saved} · copied to clipboard`, kind),
           (e) => showToast(`${saved} — not copied: ${e.message}`, 'warn'),
         );
       } else {
-        showToast(saved + copyNote(result), result.copyError ? 'warn' : 'success');
+        showToast(saved + copyNote(result), result.copyError ? 'warn' : kind);
       }
     }
   });

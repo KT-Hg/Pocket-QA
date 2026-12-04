@@ -17,7 +17,7 @@ A Chrome Manifest V3 extension that records browser interactions and replays the
 | **Run result** | Every run ends with a verdict — ✓ Passed / ✗ Failed / ⚠ Test broken / ⏹ Stopped — in its notification, on the badge and on the popup's **Last run** card, with a **bug report** (Markdown + screenshot) to paste into an issue; the card also shows the scenario's last runs as dots (**Flaky?** / **Failing since …**) and 🩹 the steps whose locators no longer agree, with one click to take them again |
 | **Variables** | 4 types: Static, Random (alpha/numeric/alphanumeric/datetime, and test data: email, phone, full name, number between, date ± days, UUID), Pick, Fallback — `${varName}` substitution across selectors, values, URLs, and scripts |
 | **Upload File** | Inject local files into `<input type="file">` or drag-and-drop zones; supports multiple files and `${variable}` filenames |
-| **Screenshot** | Visible, full page, scroll (V/H), segment, element, whole OS window — with crop editor, standalone image editor, image diff, and watermark |
+| **Screenshot** | Visible, full page, scroll (V/H), segment, element, whole OS window, **📱 all sizes** (full page at phone, tablet and desktop widths, saying which one scrolls sideways) — with crop editor, standalone image editor, image diff, and watermark |
 | **Highlight** | Select text on any page to highlight it in 5 colours with notes; auto-restored on revisit, scoped by URL patterns |
 | **CSV Run** | Run a scenario once per row; export results to XLSX / HTML / ZIP with screenshots and a **Run Result** per row |
 | **SQL Test Cases** | English/Vietnamese. Parse a SELECT/INSERT/UPDATE/DELETE statement and derive a test case list — EP + BVA, decision table / MC-DC, NULL & 3-valued logic, JOIN cardinality, grouping and paging — with one panel for editing the sample values every case draws on, exported as CSV or JSON |
@@ -1309,7 +1309,7 @@ If all strategies fail, the system waits using `MutationObserver` up to the conf
 
 ## Screenshot Capture
 
-Seven capture modes — all support optional watermark overlay and crop/edit:
+Seven capture modes — all support optional watermark overlay and crop/edit — and 📱 All sizes, a Full capture at four widths:
 
 | Mode | Method | Notes |
 |---|---|---|
@@ -1319,6 +1319,27 @@ Seven capture modes — all support optional watermark overlay and crop/edit:
 | Segment V/H | CDP + user-marked range | Start → scroll → stop |
 | Element | CDP + `getBoundingClientRect` | Exact element bounds |
 | Window | `desktopCapture` + `getUserMedia` | A whole OS window, browser chrome and all |
+| 📱 All sizes | CDP + `setDeviceMetricsOverride` per size | Full page at 360, 390, 820, 1280 px, a sheet, which width scrolls sideways |
+
+### All sizes (📱)
+
+**📱 All sizes** (Capture → All → Sizes; `TAKE_SCREENSHOT_SIZES`, `bg/screenshot/sizes.js`) takes a Full capture of the
+page at each of four widths — 360 (Galaxy S20), 390 (iPhone 14), 820 (iPad) and 1280 (Desktop) — one after another,
+and saves them to one folder, `screenshots/<date>/<prefix>_sizes_<time>/`: `360-galaxy-s20.png`, … `1280-desktop.png`
+and `sheet.png`, the four side by side under their labels (`shared/capture-sizes.js` lays it out, at most 8 000 px a
+side). Each size is the Full capture with a `device` (`bg/screenshot/full-page.js`): once the debugger session is
+acknowledged the page is laid out as that device at 1x (`applyDevice` in `bg/cdp/run-session.js`, which 📱 Run as uses
+too: metrics, and for a phone or tablet its user agent and touch), then shot as any Full capture, and given back — the
+metrics cleared, the detach drops the rest. The page is not reloaded.
+
+At each size it checks for a **sideways scroll**: the page wider than its viewport (`overflowFn`,
+`bg/screenshot/page-scripts.js`), and the outermost element past the right edge that nothing clips — the one reaching
+furthest. The toast and the notification say it ("⚠ 360 px: the page is 388 px wide (div#wide)", or "no sideways scroll
+at 360, 390, 820, 1280 px"); on the sheet that picture has a red frame, a red line where the screen ends and a red box
+round what sticks out. A page with no viewport meta lays out 980 px wide at a phone size, as on a phone, and is not
+counted as too wide. The sheet goes into Recent captures (kind `Sizes`) and onto the clipboard; the four pictures do
+not. It is always saved without asking (five Save As dialogs otherwise), stops at a size that fails or is cancelled
+(Esc), and is refused while a run plays.
 
 ### Countdown before a visible capture
 

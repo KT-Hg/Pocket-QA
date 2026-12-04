@@ -78,6 +78,10 @@ const debuggerCtl = installDebugger(fake, {
       const s = params.clip.scale * cdp.phys;
       return { data: raw(Math.round(params.clip.width * s), Math.round(params.clip.height * s), `cap${n}`) };
     }
+    // 📱 a size: whether the page is wider than it (page-scripts.js overflowFn).
+    if (method === 'Runtime.evaluate' && params.returnByValue && String(params.expression).includes('culprit')) {
+      return { result: { value: cdp.overflow ?? null } };
+    }
     if (method === 'Runtime.evaluate' && params.returnByValue && String(params.expression).includes('vpW')) {
       return { result: { value: typeof cdp.rect === 'function' ? cdp.rect(n) : cdp.rect } };
     }
@@ -578,6 +582,94 @@ await send('TAKE_SCREENSHOT from a web page naming another tab', { type: 'TAKE_S
 test("a web page's capture request takes its own tab, whatever tab it names", () => {
   const calls = transcript.find((e) => e.step === 'TAKE_SCREENSHOT from a web page naming another tab')?.calls || [];
   assert.ok(calls.includes('tabs.get [1]') && !calls.some((c) => c.startsWith('tabs.get [3]')), JSON.stringify(calls.slice(0, 5)));
+});
+
+// ── 📱 a size (screenshot/full-page.js `device`, plan 26) ───────────────────
+// Last, so nothing above changes in the golden. The page is laid out as the device
+// at 1x once the session is acknowledged, measured for a sideways scroll, shot, and
+// given back: the metrics cleared, the detach drops the user agent and touch.
+const { DEVICES } = await import('../shared/run-as.js');
+const DESKTOP_1280 = { name: 'Desktop', width: 1280, height: 800, dpr: 1, desktop: true };
+const atSize = (content, overflow = null) => () => {
+  fake.zoom[1] = 1;
+  cdp.layout = { cssVisualViewport: { clientWidth: content.vw, clientHeight: content.vh }, cssContentSize: { width: content.w, height: content.h } };
+  cdp.overflow = overflow;
+};
+const sizeShot = (device, name) => () => shot.takeFullPageScreenshot(1, { saveMode: 'ask', prefix: 'cap', requestedFilename: name, returnBase64: true, scrollDir: 'full', device });
+const WIDE = { scrollWidth: 388, viewport: 360, culprit: 'div#wide', box: { x: 8, y: 120, width: 380, height: 40 } };
+await call('a size: 360, wider than the screen', sizeShot(DEVICES.galaxyS20, 'sizes/360-galaxy-s20'), { setup: atSize({ vw: 360, vh: 800, w: 388, h: 1400 }, WIDE) });
+await call('a size: at 1x, a 3 000 px page at desktop dpr 2 is one shot', sizeShot(DEVICES.iphone14, 'sizes/390-iphone-14'), {
+  setup: () => { atSize({ vw: 390, vh: 844, w: 390, h: 3000 })(); page.dims = { ...page.dims, devicePixelRatio: 2 }; },
+});
+await call('a size: a 9 000 px phone page is tiled', sizeShot(DEVICES.galaxyS20, 'sizes/tall'), { setup: atSize({ vw: 360, vh: 800, w: 360, h: 9000 }) });
+await call('a size: desktop, metrics only', sizeShot(DESKTOP_1280, 'sizes/1280-desktop'), { setup: atSize({ vw: 1280, vh: 800, w: 1280, h: 1500 }) });
+const _calls = (step) => transcript.find((e) => e.step === step)?.calls || [];
+test('📱 a size is laid out as the device at 1x, then given back', () => {
+  const calls = _calls('a size: 360, wider than the screen');
+  const at = (m) => calls.findIndex((c) => c.includes(m));
+  assert.ok(calls.some((c) => c.includes('setDeviceMetricsOverride') && c.includes('"width":360') && c.includes('"deviceScaleFactor":1') && c.includes('"mobile":true')), 'metrics');
+  assert.ok(at('setUserAgentOverride') > at('setDeviceMetricsOverride') && at('setTouchEmulationEnabled') > 0, 'user agent and touch');
+  const last = (m) => calls.findLastIndex((c) => c.includes(m));
+  assert.ok(at('clearDeviceMetricsOverride') > at('captureScreenshot') && last('debugger.detach') > at('clearDeviceMetricsOverride'), 'given back');
+  const r = transcript.find((e) => e.step === 'a size: 360, wider than the screen').result;
+  assert.deepEqual(r.overflow, WIDE);
+});
+test('📱 at 1x the 4 000 px limit counts CSS px, not the desktop ratio', () => {
+  assert.equal(_calls('a size: at 1x, a 3 000 px page at desktop dpr 2 is one shot').filter((c) => c.includes('captureScreenshot')).length, 1);
+  assert.ok(_calls('a size: a 9 000 px phone page is tiled').filter((c) => c.includes('captureScreenshot')).length > 1);
+});
+test('📱 a desktop size: metrics only, not mobile', () => {
+  const calls = _calls('a size: desktop, metrics only');
+  assert.ok(calls.some((c) => c.includes('setDeviceMetricsOverride') && c.includes('"mobile":false')));
+  assert.ok(!calls.some((c) => c.includes('setUserAgentOverride') || c.includes('setTouchEmulationEnabled')));
+});
+
+// TAKE_SCREENSHOT_SIZES (screenshot/sizes.js): the four sizes into one folder, then
+// the sheet; the page is as wide as each screen but 360, where div#wide sticks out.
+const asLaidOut = (extra) => () => {
+  fake.zoom[1] = 1;
+  cdp.onCommand = (method, params, n) => {
+    if (method === 'Emulation.setDeviceMetricsOverride') {
+      const w = params.width === 360 ? 388 : params.width;
+      cdp.layout = { cssVisualViewport: { clientWidth: params.width, clientHeight: params.height }, cssContentSize: { width: w, height: 1200 } };
+      cdp.overflow = params.width === 360 ? WIDE : null;
+    }
+    extra?.(method, params, n);
+  };
+};
+await send('TAKE_SCREENSHOT_SIZES', { type: 'TAKE_SCREENSHOT_SIZES' }, { setup: asLaidOut() });
+// The second size cannot attach: the series stops there; the first picture stays saved.
+await send('TAKE_SCREENSHOT_SIZES, a size fails', { type: 'TAKE_SCREENSHOT_SIZES', fromHotkey: true }, {
+  setup: asLaidOut((method, params, n) => { if (method === 'Page.captureScreenshot' && n === 1) cdp.attachError = 'Cannot access a chrome:// URL'; }),
+});
+await send('TAKE_SCREENSHOT_SIZES while a run plays', { type: 'TAKE_SCREENSHOT_SIZES' }, {
+  setup: () => { state.playback = { ...state.playback, active: true }; },
+});
+state.playback = { ...state.playback, active: false };
+const _sizes = (step) => transcript.find((e) => e.step === step);
+const _downloads = (step) => _sizes(step).calls.filter((c) => c.startsWith('downloads.download')).map((c) => JSON.parse(c.slice('downloads.download '.length))[0]);
+test('📱 All sizes: four pictures and a sheet, in one folder, never asking where', () => {
+  const dl = _downloads('TAKE_SCREENSHOT_SIZES');
+  assert.equal(dl.length, 5);
+  const folder = dl[0].filename.split('/').slice(0, 3).join('/');
+  assert.match(folder, /^screenshots\/\d{4}-\d{2}-\d{2}\/cap_sizes_\d{4}-/);
+  assert.deepEqual(dl.map((d) => d.filename.slice(folder.length + 1)), ['360-galaxy-s20.png', '390-iphone-14.png', '820-ipad.png', '1280-desktop.png', 'sheet.png']);
+  assert.ok(dl.every((d) => d.saveAs === false));
+  const r = _sizes('TAKE_SCREENSHOT_SIZES').responses[0];
+  assert.equal(r.success, true);
+  assert.equal(r.note, '⚠ 360 px: the page is 388 px wide (div#wide)');
+  assert.deepEqual(r.sizes.map((x) => [x.width, x.overflow?.culprit ?? null]), [[360, 'div#wide'], [390, null], [820, null], [1280, null]]);
+});
+test('📱 All sizes: a size that fails ends the series and says which', () => {
+  const step = 'TAKE_SCREENSHOT_SIZES, a size fails';
+  assert.equal(_downloads(step).length, 1);
+  assert.match(_sizes(step).responses[0].error, /^390 px: /);
+  assert.ok(_sizes(step).calls.some((c) => c.includes('All sizes failed')), 'the notification says so');
+});
+test('📱 All sizes waits for a run to end: nothing is laid out or saved', () => {
+  const step = 'TAKE_SCREENSHOT_SIZES while a run plays';
+  assert.match(_sizes(step).responses[0].error, /A run is playing/);
+  assert.ok(!_sizes(step).calls.some((c) => c.startsWith('debugger.') || c.startsWith('downloads.')));
 });
 
 // ── compare ─────────────────────────────────────────────────────────────────
