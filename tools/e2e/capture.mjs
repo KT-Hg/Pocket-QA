@@ -250,6 +250,7 @@ export async function checkImageEditor(ctx) {
 
 // 📱 All sizes: four full captures, at 1x, then a sheet. About 3 s a size.
 const SIZES_TIMEOUT_MS = 90_000;
+const SHEET_LANDS_MS = 10_000;
 const SIZES_PAGE = `<h1>Sizes</h1>
 <div id="wide" style="width:380px;height:40px;padding:0;background:#fc0">wide</div>
 <div id="clipbox" style="overflow:hidden"><div id="clipped" style="width:600px;height:20px">clipped</div></div>
@@ -271,7 +272,14 @@ export async function checkSizes(ctx) {
     const files = ctx.browser.downloads();
     const r = await ctx.ext.evaluate(`new Promise((res) => chrome.runtime.sendMessage({ type: 'TAKE_SCREENSHOT_SIZES', tabId: ${ctx.webTabId} }, (x) => res(x ?? null)))`, SIZES_TIMEOUT_MS);
     const after = await ctx.web.evaluate(`({ w: innerWidth, y: scrollY, ua: navigator.userAgent, coarse: matchMedia('(pointer: coarse)').matches })`);
-    const added = ctx.browser.downloads().filter((f) => !files.includes(f)).map((f) => f.split('\\').join('/')).sort();
+    // The answer comes once each download has started: the sheet, saved last, may still be
+    // landing (a .crdownload is not listed) — wait for the five, a few seconds at most.
+    let added = [];
+    for (let waited = 0; waited <= SHEET_LANDS_MS; waited += POLL_MS) {
+      added = ctx.browser.downloads().filter((f) => !files.includes(f)).map((f) => f.split('\\').join('/')).sort();
+      if (added.length >= 5) break;
+      await sleep(POLL_MS);
+    }
     const folders = new Set(added.map((f) => f.slice(0, f.lastIndexOf('/'))));
     const names = added.map((f) => f.slice(f.lastIndexOf('/') + 1));
     const sizes = Object.fromEntries(added.map((f) => [f.slice(f.lastIndexOf('/') + 1), pngSize(join(ctx.browser.downloadDir, f))]));
