@@ -46,6 +46,9 @@ const RULES = [
   [['popup/record/picker.js', 'bg/handlers/picker.js'], ['editor', 'record']],
   // 📱 Run as under Loop: played and checked by the run suite (run-as).
   [['popup/scenarios/run-as.js'], ['run']],
+  // ⏸ Pauses: every step of a run started by hand goes through it; the run suite plays
+  // those and checks the pauses (breakpoint, pause-panel, run-panel).
+  [['bg/playback/breakpoints.js'], ['run']],
   [['popup/record/', 'popup/scenarios/', 'bg/handlers/folders.js', 'css/popup/02-action-list.css',
     'css/popup/04-lists-cards-forms.css', 'css/popup/12-switch-blocks.css'], ['editor', 'vars']],
   [['css/popup/07-switch-loop-csv.css'], ['editor', 'csv']],

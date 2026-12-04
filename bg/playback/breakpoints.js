@@ -55,20 +55,23 @@ function _wait() {
 
 /**
  * The step the run waited before, as saved now: edited in the popup meanwhile, it
- * plays edited. Not when steps were added or removed (the run's numbers are the
- * old ones), nor a Switch (its block was laid out when the run started): then it
- * plays as it was, and says so.
+ * plays edited. Only when every other step is as the run has it: steps added,
+ * removed or dragged put another step at its number (the run's numbers are the old
+ * ones). Nor a Switch (its block was laid out when the run started). Then it plays
+ * as it was, and says so.
  */
 async function _asSavedNow(scenarioId, i, actions) {
   const now = (await getScenarios())[scenarioId]?.actions;
   if (!now) return;
-  if (now.length === actions.length && actions[i]?.type !== 'switch' && now[i]?.type !== 'switch') {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const othersKept = now.length === actions.length && now.every((a, k) => k === i || same(a, actions[k]));
+  if (othersKept && actions[i]?.type !== 'switch' && now[i]?.type !== 'switch') {
     actions[i] = now[i];
     return;
   }
   if (JSON.stringify(now[i]) !== JSON.stringify(actions[i])) {
     sendAlertNotification(`⏸ Step ${i + 1} played as it was`,
-      'Steps were added or removed (or it is a Switch) while the run waited: this run plays them as they were when it started', 'run_pause');
+      'Steps were added, removed or moved (or it is a Switch) while the run waited: this run plays them as they were when it started', 'run_pause');
   }
 }
 

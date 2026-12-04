@@ -345,7 +345,7 @@ The pauses are this machine's (`breakpoints`: `{ [scenarioId]: [0-based index, �
 part of the scenario, a backup or an export. Steps added, removed or dragged take their pauses along; Undo, Restore and
 Import do not. The checkpoint while a run waits is the step before, so a Resume after the worker restarts starts at the
 paused step and waits there again. A step edited in the popup while the run waits before it plays edited — unless steps
-were added or removed meanwhile, or it is a Switch: then the run plays it as it was, and a notification says so.
+were added, removed or moved meanwhile, or it is a Switch: then the run plays it as it was, and a notification says so.
 `RUN_GO_ON` / `RUN_STEP` (a page may send them only for the run on its tab); `bg/playback/breakpoints.js`.
 
 ### Run as (📱)

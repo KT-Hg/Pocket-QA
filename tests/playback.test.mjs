@@ -1470,6 +1470,7 @@ Object.assign(fake.data.local.scenarios, {
   bpInner: { name: 'BpInner', actions: [hover('#n1'), hover('#n2'), hover('#n3')] },
   bpEdit: { name: 'BpEdit', actions: [hover('#b1'), hover('#b2'), hover('#b3'), hover('#b4')] },
   bpGrow: { name: 'BpGrow', actions: [hover('#b1'), hover('#b2'), hover('#b3'), hover('#b4')] },
+  bpDrag: { name: 'BpDrag', actions: [hover('#b1'), hover('#b2'), hover('#b3'), hover('#b4')] },
 });
 await run('pause: before #3, Step, Go on', bpRun('pause: before #3, Step, Go on', { bp: [2] }, ['step', 'go'], () => startPlayback('bp')));
 await run('pause: ■ Stop on the page while paused', bpRun('pause: ■ Stop on the page while paused', { bp: [1] }, ['stop'], () => startPlayback('bp')));
@@ -1508,6 +1509,9 @@ const pauseOn = (step, sel) => {
 };
 await run(PAUSE_STEP, bpRun(PAUSE_STEP, {}, ['go'], () => { pauseOn(PAUSE_STEP, '#b2'); return startPlayback('bp'); }));
 await run(PAUSE_SEQ, bpRun(PAUSE_SEQ, {}, [], () => { pauseOn(PAUSE_SEQ, '#b2'); return startSequence([{ id: 'bp', delay: 0 }]); }));
+// Last, so the steps above keep their times in the golden. A step dragged while it waits (as many steps as before, in another order): played as they were.
+await run('pause: a step dragged while paused: played as they were', bpRun('pause: a step dragged while paused: played as they were', { bpDrag: [2] },
+  [editSaved('bpDrag', (a) => { a.unshift(a.pop()); })], () => startPlayback('bpDrag')));
 await setBreaks({});
 
 const ALL_BP = '#b1 #b2 #b3 #b4 #b5';
@@ -1561,6 +1565,11 @@ test('⏸ a step edited while the run waits before it plays edited', () => {
 test('⏸ steps added while it waits: the run plays them as they were, and says so', () => {
   const step = 'pause: steps added while paused: played as they were';
   assert.equal(bpHits[step].order.join(' '), ALL_BP.replace(' #b5', ''));
+  assert.equal(_countCalls(step, 'Step 3 played as it was'), 1);
+});
+test('⏸ a step dragged while it waits: the run plays the steps as they were, not the one now at that number', () => {
+  const step = 'pause: a step dragged while paused: played as they were';
+  assert.equal(bpHits[step].order.join(' '), '#b1 #b2 #b3 #b4');
   assert.equal(_countCalls(step, 'Step 3 played as it was'), 1);
 });
 test('⏸ Pause while a step plays: that step ends, the run waits before the next, ▶ Go on plays on — one run', () => {
