@@ -64,8 +64,10 @@ export const playbackHandlers = {
   },
 
   /* --- Playback dispatch --- */
+  // request.tabId: the tab the dashboard picked (it is the active tab itself); the popup
+  // sends none and the run takes the active tab. Only extension pages may send this.
   START_PLAYBACK_SCENARIO(request, sender, sendResponse) {
-    startPlayback(request.scenarioId, request.loopCount || 1, request.loopDelay || 0);
+    startPlayback(request.scenarioId, request.loopCount || 1, request.loopDelay || 0, request.tabId || null);
     sendResponse({ started: true });
     return;
   },
