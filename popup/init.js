@@ -8,6 +8,7 @@
  */
 
 import { initTheme } from './theme.js';
+import { openDashboard } from '../shared/open-dashboard.js';
 // Starts the status bar's poll when it loads; kept second, where it always loaded.
 import './connection.js';
 import { initScreenshots } from './screenshots.js';
@@ -64,39 +65,16 @@ function initCaptureTabs() {
   });
 }
 
-/**
- * Wire a button that opens one of the extension's full pages in its own tab.
- *
- * Both of these pages are tables too wide for a 480px popup. An already-open
- * instance is focused instead of duplicated — each page keeps state in storage
- * (the unsaved query text, the changeset being reviewed), and a second tab
- * would silently compete with the first over the same key.
- */
-function initPageButton(buttonId, page) {
-  const btn = document.getElementById(buttonId);
-  if (!btn) return;
-  const url = chrome.runtime.getURL(page);
-  btn.addEventListener('click', () => {
-    // Matched without the query or hash: a page opened on one session
-    // (`dbtest.html?session=…`) is still the page, and a second copy of it is
-    // not what the button is for.
-    chrome.tabs.query({}, (tabs) => {
-      const existing = (tabs || []).find((t) => t.url && t.url.split(/[?#]/)[0] === url);
-      if (existing) {
-        chrome.tabs.update(existing.id, { active: true });
-        chrome.windows.update(existing.windowId, { focused: true });
-      } else {
-        chrome.tabs.create({ url });
-      }
-      window.close();
-    });
-  });
+/** A button that opens the dashboard on one of its pages (one dashboard tab, shared/open-dashboard.js). */
+function initPageButton(buttonId, route) {
+  document.getElementById(buttonId)?.addEventListener('click', () => openDashboard(route).then(() => window.close()));
 }
 
 function initFullPages() {
-  initPageButton('openSqlCases', 'sqltest.html');
-  initPageButton('openApiCases', 'apitest.html');
-  initPageButton('openDbTools', 'dbtest.html');
+  initPageButton('openDashboard', '/overview');
+  initPageButton('openSqlCases', '/sql');
+  initPageButton('openApiCases', '/api');
+  initPageButton('openDbTools', '/db');
   initDbGuardToggle();
   initDbStatus();
 }
@@ -220,8 +198,7 @@ function initDbGuardToggle() {
       const guard = settings.guard || {};
       if (box.checked && !guard.key) {
         box.checked = false;
-        chrome.tabs.create({ url: chrome.runtime.getURL('dbtest.html?settings=1') });
-        window.close();
+        openDashboard('/db?settings=1').then(() => window.close());
         return;
       }
       write({ guard: { ...guard, enabled: box.checked } });

@@ -15,7 +15,7 @@
  *   #/export?scenario=<id>&lang=…   Tools → Export Code (export.html in a frame)
  *   #/api?r=<id>                    API Tests (apitest.html in a frame)
  *   #/sql                           SQL Test Case Designer (sqltest.html in a frame)
- *   #/db?s=<id>                     DB Test Session (dbtest.html in a frame)
+ *   #/db?s=<id>&change=<id>, ?settings=1  DB Test Session (dbtest.html in a frame)
  *   #/settings, #/data              Settings tab · Import / Export, Backup / Restore
  *
  * The data is read once and again whenever the extension changes it
@@ -112,6 +112,7 @@ q.addEventListener('keydown', (e) => {
     e.preventDefault();
     hitAt = (hitAt + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length;
     $$('a', results).forEach((a, i) => a.classList.toggle('on', i === hitAt));
+    $$('a', results)[hitAt].scrollIntoView({ block: 'nearest' });
   }
   if (e.key === 'Enter') { location.hash = hits[hitAt].href; q.value = ''; results.hidden = true; q.blur(); }
 });

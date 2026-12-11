@@ -178,23 +178,22 @@ export async function checkImageDiff(ctx) {
   }
 }
 
-/** A pixel of the editor's display canvas at a fraction of it, as "r,g,b". */
-const pixelAt = (ed, fx, fy) => ed.evaluate(`(() => {
+/** A pixel of the editor's display canvas at a fraction of it, `dy` pixels lower, as "r,g,b". */
+const pixelAt = (ed, fx, fy, dy = 0) => ed.evaluate(`(() => {
   const c = document.getElementById('cvs');
-  const d = c.getContext('2d').getImageData(Math.round(c.width * ${fx}), Math.round(c.height * ${fy}), 1, 1).data;
+  const d = c.getContext('2d').getImageData(Math.round(c.width * ${fx}), Math.round(c.height * ${fy}) + ${dy}, 1, 1).data;
   return d[0] + ',' + d[1] + ',' + d[2];
 })()`);
 
 export async function checkImageEditor(ctx) {
   await clearAll(ctx);
   await clipboardReady(ctx);
-  // A white 400 × 300 picture, opened as the Image Editor opens one.
-  const dataUrl = await ctx.ext.evaluate(`(() => { const c = new OffscreenCanvas(400, 300); const x = c.getContext('2d');
+  // A white 400 × 300 picture in Recent captures, opened as the dashboard's editor opens one.
+  const id = await ctx.ext.evaluate(`(async () => { const c = new OffscreenCanvas(400, 300); const x = c.getContext('2d');
     x.fillStyle = '#fff'; x.fillRect(0, 0, 400, 300);
-    return c.convertToBlob({ type: 'image/png' }).then((b) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); })); })()`);
-  await ctx.send({ type: 'OPEN_IMAGE_EDITOR', dataUrl, sourceFileName: 'white.png' });
-  const ed = await ctx.browser.pageOpenedAt(ctx.extUrl('editor.html'), 5_000);
-  if (!ed) { check(false, 'the editor opens', null); return; }
+    const { addRecent } = await import('./shared/recent-captures.js');
+    return addRecent({ blob: await c.convertToBlob({ type: 'image/png' }), kind: 'Opened', name: 'white.png' }); })()`);
+  const ed = await ctx.browser.openPage(ctx.extUrl(`editor.html?embed=1&capture=${id}`), { width: 1200, height: 800 });
   try {
     await sleep(POPUP_SETTLE_MS);
     await ed.send('Emulation.setFocusEmulationEnabled', { enabled: true });
@@ -220,10 +219,11 @@ export async function checkImageEditor(ctx) {
     await key('n', 'KeyN');
     await click(0.2, 0.2);
     await click(0.4, 0.2);
-    const placed = { first: await pixelAt(ed, 0.2, 0.2), second: await pixelAt(ed, 0.4, 0.2), hint: await hint() };
+    // Above the digit: the circle's colour, whatever pixel the digit's stroke lands on.
+    const placed = { first: await pixelAt(ed, 0.2, 0.2, -10), second: await pixelAt(ed, 0.4, 0.2, -10), hint: await hint() };
     await ed.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'z', code: 'KeyZ', modifiers: 2, windowsVirtualKeyCode: 90 });
     await ed.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'z', code: 'KeyZ', modifiers: 2, windowsVirtualKeyCode: 90 });
-    const undone = { first: await pixelAt(ed, 0.2, 0.2), second: await pixelAt(ed, 0.4, 0.2), hint: await hint() };
+    const undone = { first: await pixelAt(ed, 0.2, 0.2, -10), second: await pixelAt(ed, 0.4, 0.2, -10), hint: await hint() };
     check(placed.first === '239,68,68' && placed.second === '239,68,68' && placed.hint === 'Click to place step 3'
       && undone.first === '239,68,68' && undone.second === '255,255,255' && undone.hint === 'Click to place step 2',
     '① places numbered circles; Undo takes the last one back, number and all', { placed, undone });
@@ -243,7 +243,7 @@ export async function checkImageEditor(ctx) {
     check(saved.clip === 'image/png 400x300' && saved.recent[0]?.kind === 'Edited',
       'saving copies the edited picture and keeps it in Recent captures', saved);
   } finally {
-    await ed.close().catch(() => { /* closed itself after saving */ });
+    await ed.close();
     await clearAll(ctx);
   }
 }

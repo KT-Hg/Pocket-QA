@@ -28,7 +28,10 @@ const RULES = [
   // The runner and what every suite stands on.
   [['tools/e2e.mjs', 'tools/e2e/harness.mjs', 'tools/e2e/test-pages.mjs', 'tools/lib/'], ALL],
   // The dashboard and the pages it shows in a frame.
-  [['dashboard.html', 'dashboard/', 'css/dashboard.css', 'export.html', 'css/export-page.css', 'shared/scenario-file.js'], ['dashboard']],
+  [['dashboard.html', 'dashboard/', 'css/dashboard.css', 'export.html', 'css/export-page.css', 'shared/scenario-file.js',
+    'shared/open-dashboard.js', 'bg/handlers/dbtools.js'], ['dashboard']],
+  // The tool pages' rail: their redirect to the dashboard and the embedded look.
+  [['shared/ui/rail.js', 'css/tool-base.css'], ['api', 'pages', 'dashboard']],
   [['apicases/', 'apitest.html', 'css/apicases.css', 'shared/api-request.js', 'shared/api-response.js'], ['api', 'dashboard']],
   [['sqlcases/', 'sqltest.html', 'css/sqlcases.css'], ['pages']],
   [['content-highlight.js', 'popup/highlight.js', 'bg/handlers/highlight.js', 'shared/highlight-store.js',
@@ -36,7 +39,7 @@ const RULES = [
   // A capture and what follows it: the clipboard, Recent captures, Image Diff, the editor.
   [['bg/screenshot/', 'bg/screenshot.js', 'bg/handlers/capture.js', 'popup/capture/', 'popup/screenshots.js',
     'shared/recent-captures.js', 'shared/pixel-diff.js', 'editor.js', 'editor.html', 'css/editor.css',
-    'capture-window.js', 'capture-window.html', 'css/popup/08-capture.css', 'shared/capture-sizes.js'], ['locate', 'capture']],
+    'capture-window.js', 'capture-window.html', 'css/popup/08-capture.css', 'shared/capture-sizes.js', 'popup/image-editor.js'], ['locate', 'capture']],
   // The debugger session a Run as run holds, and the device a capture lays a page out as
   // (📱 All sizes): Run as (run), the CDP steps (locate), the captures (capture).
   [['bg/cdp/run-session.js'], ['locate', 'run', 'capture']],

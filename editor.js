@@ -211,7 +211,7 @@ async function _captureToEdit(id) {
   const _cropToken = _params.get("crop");
   // ?embed=1&capture=<id>: in the dashboard (dashboard.html), on a capture of the
   // Recent captures list, read here rather than handed over by the worker. Saved
-  // under the name ✂ Edit in the popup gives it (bg/handlers/capture.js OPEN_IMAGE_EDITOR).
+  // under the capture's own name with _edited (_captureToEdit above).
   const _embedded = _params.has("embed");
   if (_embedded) document.documentElement.classList.add("embedded");
   const res = _params.has("capture") ? await _captureToEdit(Number(_params.get("capture")))

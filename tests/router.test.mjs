@@ -233,8 +233,6 @@ await send('csv clear screenshots', { type: 'CLEAR_CSV_SCREENSHOTS' });
 await send('csv clear results', { type: 'CLEAR_CSV_RESULTS' });
 
 // capture-related messages
-await send('open image editor (file)', { type: 'OPEN_IMAGE_EDITOR', dataUrl: 'data:image/png;base64,AA==', sourceFileName: 'pic.jpg' });
-await send('open image editor (paste)', { type: 'OPEN_IMAGE_EDITOR', dataUrl: 'data:image/png;base64,AA==' });
 await send('pending crop', { type: 'GET_PENDING_CROP', token: 'nope' });
 await send('save cropped', { type: 'SAVE_CROPPED', dataUrl: 'data:image/png;base64,AA==', downloadPath: 'x.png', saveAs: false });
 await send('element picked (popup)', { type: 'ELEMENT_PICKED', selector: '#p' });

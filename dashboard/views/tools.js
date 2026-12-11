@@ -173,4 +173,9 @@ export const exportCode = (r) => {
 };
 export const api = (r) => framed({ title: 'API tests', sub: 'Requests with checks, run here; environments fill the ${…} in them.', src: `apitest.html?embed=1${r.qs.get('r') ? `#case=${encodeURIComponent(r.qs.get('r'))}` : ''}` });
 export const sql = () => framed({ title: 'SQL test cases', sub: 'Test cases designed from a table’s columns, exported as SQL or a sheet.', src: 'sqltest.html?embed=1' });
-export const db = (r) => framed({ title: 'DB sessions', sub: 'Every row a test changed in a database, and the way back.', src: `dbtest.html?embed=1${r.qs.get('s') ? `#session=${encodeURIComponent(r.qs.get('s'))}` : ''}` });
+/** ?s=<session>&change=<id> point the page at them (its hash); ?settings=1 opens its settings; ?at= makes a second press land. */
+export const db = (r) => {
+  const hash = new URLSearchParams([['session', r.qs.get('s')], ['change', r.qs.get('change')], ['at', r.qs.get('at')]].filter(([, v]) => v));
+  const src = `dbtest.html?embed=1${r.qs.has('settings') ? '&settings=1' : ''}${hash.size ? `#${hash}` : ''}`;
+  return framed({ title: 'DB sessions', sub: 'Every row a test changed in a database, and the way back.', src });
+};

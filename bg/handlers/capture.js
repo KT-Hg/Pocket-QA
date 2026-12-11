@@ -48,29 +48,6 @@ function beginSegmentSession(tabId, dir, { crop, fromHotkey }) {
 }
 
 export const captureHandlers = {
-  /* --- Image Editor (from clipboard / file in popup) --- */
-  OPEN_IMAGE_EDITOR(request, sender, sendResponse) {
-    const { dataUrl, sourceFileName } = request;
-    let downloadPath;
-    if (sourceFileName) {
-      // Uploaded / dropped file: "{baseName}_edited_YYYY-MM-DD_HH-MM-SS.png"
-      const baseName = sourceFileName.replace(/\.[^.]+$/, '');
-      downloadPath = buildScreenshotFilename(baseName + '_edited', null);
-    } else {
-      // Paste / clipboard: use same configurable prefix as auto screenshots
-      chrome.storage.sync.get(["screenshotPrefix"], (settings) => {
-        const prefix = settings.screenshotPrefix || "screenshot";
-        const path = buildScreenshotFilename(prefix, null);
-        openCropUI(dataUrl, path, false);
-      });
-      sendResponse({ ok: true });
-      return;
-    }
-    openCropUI(dataUrl, downloadPath, false);
-    sendResponse({ ok: true });
-    return;
-  },
-
   /* --- Crop UI ---
    * Keyed by the token in the editor window's URL, and deliberately NOT consumed
    * on read: the entry lives until that window closes, so reloading the editor

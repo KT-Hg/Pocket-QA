@@ -16,7 +16,7 @@
  *
  * `?embed=1`: the page sits in the dashboard (dashboard.html), whose own button
  * picks the theme. The page hides its button (css/tool-base.css, html.embedded)
- * and follows the choice as it changes.
+ * and follows the choice as it changes. Without it the page goes to the dashboard.
  */
 
 import { THEME_KEY } from '../storage-keys.js';
@@ -24,6 +24,23 @@ import { THEME_KEY } from '../storage-keys.js';
 const NARROW = '(max-width: 900px)';
 
 export const EMBEDDED = new URLSearchParams(location.search).has('embed');
+
+/** The dashboard route for this page opened on its own (an old link, a bookmark), its target kept. */
+export function dashboardRoute({ pathname, search, hash }) {
+  const q = new URLSearchParams(search), h = new URLSearchParams(hash.slice(1));
+  const keep = (pairs) => { const p = new URLSearchParams(pairs.filter(([, v]) => v)); return p.size ? `?${p}` : ''; };
+  const page = pathname.split('/').pop();
+  if (page === 'apitest.html') return `/api${keep([['r', h.get('case')]])}`;
+  if (page === 'dbtest.html') {
+    return `/db${keep([['s', h.get('session') || q.get('session')], ['change', h.get('change') || q.get('change')], ['settings', q.has('settings') ? '1' : '']])}`;
+  }
+  return '/sql';
+}
+
+// Opened on its own, the page is the dashboard's now: go there (dashboard.html shows it in a frame, ?embed=1).
+if (!EMBEDDED && globalThis.location?.protocol === 'chrome-extension:') {
+  location.replace(`dashboard.html#${dashboardRoute(location)}`);
+}
 
 if (EMBEDDED) {
   document.documentElement.classList.add('embedded');

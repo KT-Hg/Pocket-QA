@@ -6,12 +6,15 @@
  *   dash-routes   every page at 1366×768, 1000×760 and 375×812 has its heading, no
  *                 page error, no sideways scroll; a work page fits the window (only its
  *                 lists scroll, not the sheet): at 1366 all of them, at 1000 those in a frame
- *   dash-data     the Overview counts the scenarios stored; a schedule turned off on
- *                 the Schedules page is off in storage
+ *   dash-data     the Overview counts the scenarios stored; Ctrl K finds a scenario and
+ *                 Enter opens it; a schedule turned off on the Schedules page is off in storage
  *   dash-play     Play on a scenario's page asks for a tab, offers the web tab used
  *                 last, and plays there, not in the dashboard's own tab
  *   dash-theme    the theme button sets the popup's theme; a theme set elsewhere
  *                 reaches the dashboard and the tool pages in its frames
+ *   dash-links    an old link to a tool page (dbtest.html?session=…, apitest.html#case=…)
+ *                 lands on its dashboard route, ?embed=1 stays put; the popup's buttons
+ *                 and the Adminer panel's View open one dashboard tab, moved to the route
  */
 
 import { sleep } from '../lib/cdp-browser.mjs';
@@ -64,6 +67,12 @@ export async function checkData(ctx) {
     const stored = Object.keys(await ctx.ext.evaluate(`chrome.storage.local.get('scenarios').then((r) => r.scenarios || {})`)).length;
     const shown = await page.evaluate(`[...document.querySelectorAll('.kpi')].find((k) => /Scenarios/.test(k.textContent))?.querySelector('.value')?.firstChild?.textContent`);
     check(Number(shown) === stored, 'the Overview counts the scenarios stored', { shown, stored });
+    await page.evaluate(`(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
+      const q = document.activeElement; q.value = 'dashboard data'; q.dispatchEvent(new Event('input'));
+      q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); })()`);
+    await sleep(PAGE_SETTLE_MS);
+    const found = await page.evaluate('location.hash');
+    check(found === `#/scenarios/${id}`, 'Ctrl K finds the scenario by name, Enter opens it', { found });
     await go(page, 'schedules');
     await page.evaluate(`document.querySelector('[data-sched="dashE2e"]').click()`);
     const off = await waitFor(ctx.ext, `chrome.storage.local.get('schedules').then((r) => r.schedules.find((s) => s.id === 'dashE2e')?.enabled === false)`);
@@ -122,9 +131,38 @@ export async function checkTheme(ctx) {
   }
 }
 
+export async function checkLinks(ctx) {
+  const landed = async (path) => {
+    const page = await ctx.browser.openPage(ctx.extUrl(path));
+    await sleep(PAGE_SETTLE_MS);
+    const at = await page.evaluate('location.pathname.slice(1) + location.hash');
+    await page.close();
+    return at;
+  };
+  const old = { db: await landed('dbtest.html?session=abc&change=c1'), api: await landed('apitest.html#case=r1'),
+    sql: await landed('sqltest.html'), embedded: await landed('sqltest.html?embed=1') };
+  check(old.db === 'dashboard.html#/db?s=abc&change=c1' && old.api === 'dashboard.html#/api?r=r1'
+    && old.sql === 'dashboard.html#/sql' && old.embedded === 'sqltest.html', 'an old link lands on its dashboard route; ?embed=1 stays', old);
+
+  const dashTabs = `chrome.tabs.query({}).then((t) => t.filter((x) => x.url.startsWith(${JSON.stringify(ctx.extUrl('dashboard.html'))})).map((x) => x.url.split('#')[1]))`;
+  try {
+    await ctx.ext.evaluate(`import('./shared/open-dashboard.js').then(async ({ openDashboard }) => { await openDashboard('/api'); await openDashboard('/sql'); })`);
+    await sleep(PAGE_SETTLE_MS);
+    const twice = await ctx.ext.evaluate(dashTabs);
+    check(twice.length === 1 && twice[0] === '/sql', 'opened twice, the dashboard is one tab, on the route asked last', twice);
+    await ctx.send({ type: 'dbtools-open-manager', sessionId: 's1', changeId: 'c9' });
+    await sleep(PAGE_SETTLE_MS);
+    const view = await ctx.ext.evaluate(dashTabs);
+    check(view.length === 1 && /^\/db\?s=s1&change=c9&at=\d+$/.test(view[0]), 'the Adminer panel’s View moves that tab to the session', view);
+  } finally {
+    await ctx.ext.evaluate(`chrome.tabs.query({}).then((t) => chrome.tabs.remove(t.filter((x) => x.url.startsWith(${JSON.stringify(ctx.extUrl('dashboard.html'))})).map((x) => x.id)))`);
+  }
+}
+
 export const CHECKS = [
   ['dash-routes', 'Every dashboard page at three sizes', checkRoutes],
   ['dash-data', 'The dashboard reads the storage and writes through the worker', checkData],
   ['dash-play', 'Play from the dashboard runs in the web tab picked', checkPlay],
   ['dash-theme', 'One theme for the dashboard, the popup and the framed pages', checkTheme],
+  ['dash-links', 'Old links, the popup’s buttons and the Adminer panel open the dashboard', checkLinks],
 ];
