@@ -231,8 +231,21 @@ input:is([type="checkbox"], [type="radio"]):focus-visible, .t-btn:focus-visible 
   min-width: 0;
 }
 .topbar-actions { margin-left: auto; display: flex; gap: 6px; flex: 0 0 auto; }
-/* Inside the dashboard (?embed=1, shared/ui/rail.js): its button picks the theme. */
-.embedded #toggleTheme { display: none; }
+/* Inside the dashboard (?embed=1, shared/ui/rail.js): its button picks the theme, its
+   heading names the page, and the page takes its colours (css/dashboard.css). */
+.embedded #toggleTheme, .embedded .topbar-title, .embedded .topbar-sub { display: none; }
+html.embedded {
+  --primary: #3b82f6; --primary-dark: #2563eb; --primary-soft: rgba(59, 130, 246, 0.10);
+  --bg: #f6f8fb; --card: #ffffff; --raised: #ffffff; --sunken: #f3f6fa;
+  --border: #e5e7eb; --border-soft: #eef0f3; --border-strong: #d6dbe3;
+  --text: #111827; --muted: #5d6878; --faint: #6b7280;
+}
+html.embedded[data-theme="dark"] {
+  --primary: #60a5fa; --primary-dark: #3b82f6; --primary-soft: rgba(96, 165, 250, 0.14);
+  --bg: #0a1526; --card: #0d1829; --raised: #122036; --sunken: #13233a;
+  --border: #22344b; --border-soft: #18283c; --border-strong: #2d4157;
+  --text: #f5f7fa; --muted: #a9b8ca; --faint: #93a3b8;
+}
 
 /* ===== Pane label — the small caps heading over a column or a block ===== */
 .pane-label {
