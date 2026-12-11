@@ -1,7 +1,7 @@
 import { showToast } from './utils.js';
 import { computeLockState, evaluateRemoteConfig } from '../shared/update-lock.js';
 
-const DEFAULT_HOTKEYS = {
+export const DEFAULT_HOTKEYS = {
   startRecord:       'Alt+R',
   stopRecord:        'Alt+S',
   screenshot:        'Alt+P',
@@ -89,7 +89,7 @@ function loadScreenshotSettings() {
 }
 
 // Modifier-only keypresses (e.g. just Alt) return '' — no non-modifier key is pushed.
-function formatKeyEvent(e) {
+export function formatKeyEvent(e) {
   const parts = [];
   if (e.ctrlKey)  parts.push('Ctrl');
   if (e.altKey)   parts.push('Alt');

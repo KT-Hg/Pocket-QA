@@ -5,13 +5,14 @@ import assert from 'node:assert/strict';
 
 const { suitesFor } = await import('../tools/e2e/changed.mjs');
 
-const SUITES = ['locate', 'run', 'editor', 'vars', 'record', 'export', 'export-run', 'csv', 'api', 'pages', 'capture'];
+const SUITES = ['locate', 'run', 'editor', 'vars', 'record', 'export', 'export-run', 'csv', 'api', 'pages', 'capture', 'dashboard'];
 const run = (...paths) => suitesFor(paths, SUITES).suites;
 
 test('a file of one area runs its suites, in suite order', () => {
   assert.deepEqual(run('popup/csv/csv-state.js'), ['run', 'csv']);
-  assert.deepEqual(run('apicases/model.js'), ['api']);
-  assert.deepEqual(run('sqlcases/i18n/vi.js', 'apicases/model.js'), ['api', 'pages']);
+  assert.deepEqual(run('apicases/model.js'), ['api', 'dashboard']);
+  assert.deepEqual(run('dashboard/views/home.js', 'css/dashboard.css'), ['dashboard']);
+  assert.deepEqual(run('sqlcases/i18n/vi.js', 'apicases/model.js'), ['api', 'pages', 'dashboard']);
   assert.deepEqual(run('popup/export-selenium.js'), ['export', 'export-run']);
   assert.deepEqual(run('popup/record/recorder.js'), ['record']);
   assert.deepEqual(run('popup/record/insert-point.js'), ['editor', 'vars']);

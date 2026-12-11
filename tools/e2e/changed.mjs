@@ -27,7 +27,9 @@ const RULES = [
     'tools/lib/smoke-pages.mjs', 'tools/e2e/changed.mjs'], []],
   // The runner and what every suite stands on.
   [['tools/e2e.mjs', 'tools/e2e/harness.mjs', 'tools/e2e/test-pages.mjs', 'tools/lib/'], ALL],
-  [['apicases/', 'apitest.html', 'css/apicases.css', 'shared/api-request.js', 'shared/api-response.js'], ['api']],
+  // The dashboard and the pages it shows in a frame.
+  [['dashboard.html', 'dashboard/', 'css/dashboard.css', 'export.html', 'css/export-page.css', 'shared/scenario-file.js'], ['dashboard']],
+  [['apicases/', 'apitest.html', 'css/apicases.css', 'shared/api-request.js', 'shared/api-response.js'], ['api', 'dashboard']],
   [['sqlcases/', 'sqltest.html', 'css/sqlcases.css'], ['pages']],
   [['content-highlight.js', 'popup/highlight.js', 'bg/handlers/highlight.js', 'shared/highlight-store.js',
     'css/popup/11-highlight.css', 'popup/scenarios/import-export.js'], ['pages']],

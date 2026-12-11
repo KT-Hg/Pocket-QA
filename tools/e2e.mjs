@@ -19,6 +19,7 @@
  *   api         the API Tests page
  *   pages       the SQL page, highlights, the import warning
  *   capture     the clipboard, Recent captures and Image Diff after a capture
+ *   dashboard   the dashboard: its pages, what it reads and what it changes
  *
  * Helpers more than one suite uses: tools/e2e/harness.mjs; the test pages: tools/e2e/test-pages.mjs.
  *
@@ -50,6 +51,7 @@ import { CHECKS as csvChecks } from './e2e/csv.mjs';
 import { CHECKS as apiChecks, apiRoute } from './e2e/api.mjs';
 import { CHECKS as pagesChecks } from './e2e/pages.mjs';
 import { CHECKS as captureChecks } from './e2e/capture.mjs';
+import { CHECKS as dashboardChecks } from './e2e/dashboard.mjs';
 
 const ONLY = argValue('--only')?.split(',') || null;
 const SUITE = argValue('--suite')?.split(',') || null;
@@ -82,6 +84,7 @@ const SUITES = {
   'api': apiChecks,
   'pages': pagesChecks,
   'capture': captureChecks,
+  'dashboard': dashboardChecks,
 };
 
 /** Every check as [name, title, run, suite], suite by suite. */

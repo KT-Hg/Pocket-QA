@@ -1,0 +1,130 @@
+/**
+ * tools/e2e/dashboard.mjs — e2e suite "dashboard". Run: node tools/e2e.mjs --suite dashboard
+ *
+ * The dashboard (dashboard.html): its pages, what it reads and what it changes.
+ *
+ *   dash-routes   every page at 1366×768, 1000×760 and 375×812 has its heading, no
+ *                 page error, no sideways scroll; a work page fits the window (only its
+ *                 lists scroll, not the sheet): at 1366 all of them, at 1000 those in a frame
+ *   dash-data     the Overview counts the scenarios stored; a schedule turned off on
+ *                 the Schedules page is off in storage
+ *   dash-play     Play on a scenario's page asks for a tab, offers the web tab used
+ *                 last, and plays there, not in the dashboard's own tab
+ *   dash-theme    the theme button sets the popup's theme; a theme set elsewhere
+ *                 reaches the dashboard and the tool pages in its frames
+ */
+
+import { sleep } from '../lib/cdp-browser.mjs';
+import { PAGE_SETTLE_MS, POLL_MS, POPUP_SETTLE_MS, check, fail } from './harness.mjs';
+
+const ROUTES = ['overview', 'scenarios', 'runs', 'schedules', 'schedules?tab=csv', 'captures', 'editor', 'diff', 'highlights',
+  'variables', 'export', 'api', 'sql', 'db', 'settings', 'data'];
+// Pages in a frame load one more page before they settle.
+const FRAMED = /^(export|api|sql|db|editor)/;
+
+const open = (ctx, hash, size = { width: 1366, height: 768 }) => ctx.browser.openPage(ctx.extUrl(`dashboard.html#/${hash}`), size);
+const go = async (page, hash) => { await page.evaluate(`location.hash = '#/${hash}'`); await sleep(FRAMED.test(hash) ? POPUP_SETTLE_MS : PAGE_SETTLE_MS); };
+async function waitFor(page, expr, ms = 8000) {
+  for (let t = 0; t < ms; t += POLL_MS) {
+    if (await page.evaluate(expr).catch(() => false)) return true;
+    await sleep(POLL_MS);
+  }
+  return false;
+}
+
+export async function checkRoutes(ctx) {
+  for (const [width, height] of [[1366, 768], [1000, 760], [375, 812]]) {
+    const page = await open(ctx, 'overview', { width, height });
+    try {
+      await sleep(POPUP_SETTLE_MS);
+      const bad = [];
+      for (const r of ROUTES) {
+        await go(page, r);
+        const s = await page.evaluate(`(() => { const sheet = document.getElementById('sheet'), view = document.getElementById('view');
+          return { h1: document.querySelector('#view h1')?.textContent || '', side: document.documentElement.scrollWidth > innerWidth,
+            fit: view.classList.contains('fit'), scrolls: sheet.scrollHeight > sheet.clientHeight + 1 }; })()`);
+        if (!s.h1) bad.push(`${r}: no heading`);
+        if (s.side) bad.push(`${r}: scrolls sideways`);
+        // css/dashboard.css: a framed page fits from 901px, the others from 1181px (narrower, their columns stack).
+        if (s.fit && s.scrolls && (width > 1180 || (width > 900 && FRAMED.test(r)))) bad.push(`${r}: the sheet scrolls on a page that should fit`);
+      }
+      check(!bad.length, `${width}×${height}: every page has its heading, none scrolls sideways, work pages fit`, bad);
+      if (page.errors().length) fail(`${width}×${height} page errors: ${page.errors().join(' | ')}`);
+    } finally { await page.close(); }
+  }
+}
+
+export async function checkData(ctx) {
+  const { id } = await ctx.send({ type: 'CREATE_SCENARIO', name: 'Dashboard data' });
+  const schedule = { id: 'dashE2e', scenarioId: id, time: '23:59', label: 'Dashboard e2e', repeat: true, enabled: true };
+  await ctx.send({ type: 'SAVE_SCHEDULE', schedule });
+  const page = await open(ctx, 'overview');
+  try {
+    await sleep(POPUP_SETTLE_MS);
+    const stored = Object.keys(await ctx.ext.evaluate(`chrome.storage.local.get('scenarios').then((r) => r.scenarios || {})`)).length;
+    const shown = await page.evaluate(`[...document.querySelectorAll('.kpi')].find((k) => /Scenarios/.test(k.textContent))?.querySelector('.value')?.firstChild?.textContent`);
+    check(Number(shown) === stored, 'the Overview counts the scenarios stored', { shown, stored });
+    await go(page, 'schedules');
+    await page.evaluate(`document.querySelector('[data-sched="dashE2e"]').click()`);
+    const off = await waitFor(ctx.ext, `chrome.storage.local.get('schedules').then((r) => r.schedules.find((s) => s.id === 'dashE2e')?.enabled === false)`);
+    check(off, 'a schedule turned off on the Schedules page is off in storage', {});
+    if (page.errors().length) fail(`page errors: ${page.errors().join(' | ')}`);
+  } finally {
+    await page.close();
+    await ctx.send({ type: 'DELETE_SCHEDULE', id: 'dashE2e' });
+    await ctx.send({ type: 'DELETE_SCENARIO', scenarioId: id });
+  }
+}
+
+export async function checkPlay(ctx) {
+  await ctx.web.goto(`${ctx.base}/page`);
+  await sleep(PAGE_SETTLE_MS);
+  const { id } = await ctx.send({ type: 'CREATE_SCENARIO', name: 'Dashboard play' });
+  await ctx.send({ type: 'ADD_MANUAL_ACTION', scenarioId: id, action: { type: 'input', selector: '#formText', selectors: { css: '#formText' }, value: 'from the dashboard', delay: 0 } });
+  const page = await open(ctx, `scenarios/${id}`);
+  try {
+    await sleep(POPUP_SETTLE_MS);
+    await page.evaluate(`document.querySelector('[data-act="play"]').click()`);
+    await waitFor(page, `!!document.querySelector('dialog.dlg select')`);
+    const offered = await page.evaluate(`document.querySelector('dialog.dlg select').value`);
+    check(Number(offered) === ctx.webTabId, 'Play offers the web tab used last', { offered, web: ctx.webTabId });
+    await page.evaluate(`document.querySelector('dialog.dlg .btn.primary').click()`);
+    // Pocket QA off on that tab: the dashboard asks to turn it on first.
+    if (await waitFor(page, `[...document.querySelectorAll('dialog.dlg h2')].some((h) => /Off on this tab/.test(h.textContent))`, 1500)) {
+      await page.evaluate(`document.querySelector('dialog.dlg .btn.primary').click()`);
+    }
+    const typed = await waitFor(ctx.web, `document.getElementById('formText').value === 'from the dashboard'`, 15000);
+    check(typed, 'the run plays in the web tab picked, not in the dashboard', {});
+    if (page.errors().length) fail(`page errors: ${page.errors().join(' | ')}`);
+  } finally {
+    await page.close();
+    await ctx.send({ type: 'STOP_PLAYBACK' });
+    await ctx.send({ type: 'DELETE_SCENARIO', scenarioId: id });
+  }
+}
+
+export async function checkTheme(ctx) {
+  await ctx.ext.evaluate(`chrome.storage.local.set({ popupTheme: 'light' })`);
+  const page = await open(ctx, 'api');
+  try {
+    await sleep(POPUP_SETTLE_MS);
+    await page.evaluate(`document.getElementById('themeBtn').click()`);
+    const saved = await waitFor(ctx.ext, `chrome.storage.local.get('popupTheme').then((r) => r.popupTheme === 'dark')`);
+    check(saved, 'the dashboard’s theme button sets the popup’s theme', {});
+    const framed = await waitFor(page, `document.querySelector('iframe').contentDocument.documentElement.getAttribute('data-theme') === 'dark'`);
+    check(framed, 'the tool page in the frame follows it', {});
+    await ctx.ext.evaluate(`chrome.storage.local.set({ popupTheme: 'light' })`);
+    const back = await waitFor(page, `document.documentElement.dataset.theme === 'light'`);
+    check(back, 'a theme set elsewhere reaches the dashboard', {});
+    if (page.errors().length) fail(`page errors: ${page.errors().join(' | ')}`);
+  } finally {
+    await page.close();
+  }
+}
+
+export const CHECKS = [
+  ['dash-routes', 'Every dashboard page at three sizes', checkRoutes],
+  ['dash-data', 'The dashboard reads the storage and writes through the worker', checkData],
+  ['dash-play', 'Play from the dashboard runs in the web tab picked', checkPlay],
+  ['dash-theme', 'One theme for the dashboard, the popup and the framed pages', checkTheme],
+];
