@@ -13,9 +13,26 @@
  *
  * `onToggle` runs after every change, for a page whose layout follows the main
  * column's width.
+ *
+ * `?embed=1`: the page sits in the dashboard (dashboard.html), whose own button
+ * picks the theme. The page hides its button (css/tool-base.css, html.embedded)
+ * and follows the choice as it changes.
  */
 
+import { THEME_KEY } from '../storage-keys.js';
+
 const NARROW = '(max-width: 900px)';
+
+export const EMBEDDED = new URLSearchParams(location.search).has('embed');
+
+if (EMBEDDED) {
+  document.documentElement.classList.add('embedded');
+  globalThis.chrome?.storage?.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[THEME_KEY]) {
+      document.documentElement.setAttribute('data-theme', changes[THEME_KEY].newValue === 'dark' ? 'dark' : 'light');
+    }
+  });
+}
 
 export function initRail(key, onToggle = () => {}) {
   const app = document.getElementById('app');

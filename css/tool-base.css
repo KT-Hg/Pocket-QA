@@ -231,6 +231,8 @@ input:is([type="checkbox"], [type="radio"]):focus-visible, .t-btn:focus-visible 
   min-width: 0;
 }
 .topbar-actions { margin-left: auto; display: flex; gap: 6px; flex: 0 0 auto; }
+/* Inside the dashboard (?embed=1, shared/ui/rail.js): its button picks the theme. */
+.embedded #toggleTheme { display: none; }
 
 /* ===== Pane label — the small caps heading over a column or a block ===== */
 .pane-label {
