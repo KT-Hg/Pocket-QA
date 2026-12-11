@@ -24,6 +24,7 @@ A Chrome Manifest V3 extension that records browser interactions and replays the
 | **API Tests** | Keep API requests in folders, send them (paste a cURL from DevTools), check the response — status, JSON path, header, body, time — with environments, values saved from a response (a login token) and auth set on a folder; run a folder one request at a time; Postman Collection v2.1 export (for Newman in CI) and import; results as CSV |
 | **DB Test Session** | Records every row changed through **Adminer** — edit form, grid edits, bulk delete, `INSERT`, and hand-written SQL — and rolls a whole test run back, with a preview of the exact SQL and a drift check per row. (Whole-table snapshots, backup tables and rollback after Playback are built but temporarily hidden.) |
 | **Export** | Scenario JSON, folder JSON, full backup/restore, JS Bookmarklet, Selenium Python (script or pytest), Playwright Test, Robot Framework, Selenium Java (TestNG) |
+| **Dashboard** | A full page (`dashboard.html`) over the same data as the popup: the suite at a glance, scenarios by folder, runs, schedules, captures with the image editor and diff, highlights, variables, Export code, API Tests, SQL Test Cases, DB sessions, settings and backup — with search (Ctrl K) |
 | **UI** | Dark/light theme, 5 drag-to-reorder tabs, collapsible cards, hotkeys |
 
 ---
@@ -51,6 +52,33 @@ Requires **Chrome 109 or newer**.
 5. Click **■ Stop** (in the popup or on the pill) → name and save the scenario; it stays selected, ready to play
 6. Add any further steps (hover, drag & drop, navigate, screenshot, upload…) with **Add Action**
 7. Click **▶ Play** to replay
+
+---
+
+## Dashboard
+
+**📊** in the popup's status bar opens the dashboard, `dashboard.html`: a page of the extension, so it reads the
+popup's own storage and the Recent captures, and changes them through the service worker as the popup does. What
+needs a wide screen lives there; the popup keeps the quick actions. There is one dashboard tab: a button that opens
+it again brings that tab forward on the page it names.
+
+| Page | Route | What it shows |
+|---|---|---|
+| Overview | `#/overview` | The last run (the step it stopped at, a likely cause: a DB session never rolled back, an API request that failed), runs and pass rate over 7 days, every scenario's last 20 runs, today's schedules, recent captures and highlights |
+| Scenarios | `#/scenarios`, `#/scenarios/<id>` | Scenarios by folder; one scenario's actions, runs, Run as, schedules and folder. Play and Record ask which open tab to use, the web tab used last first. Import, export, rename, duplicate, move, delete |
+| Runs | `#/runs` | Every scenario's runs, by how they started (Play, schedule, sequence, CSV, resume); CSV export |
+| Schedules | `#/schedules` | Today's runs on a line, the schedules (on / off, add, edit, delete), the last CSV run row by row |
+| Captures | `#/captures` | Recent captures: copy, save again, edit, compare, remove; open an image, capture a tab |
+| Image editor · Image diff | `#/editor?capture=<id>` · `#/diff?a=<id>&b=<id>` | The editor (`editor.html` in a frame) on a capture; two captures compared (pink, drag, blink, side by side) |
+| Highlights | `#/highlights` | Highlights by page and colour, notes, URL patterns |
+| Variables | `#/variables` | The global variables, all four kinds, rename everywhere |
+| Export code | `#/export?scenario=<id>&lang=<js\|py\|pw\|rf\|java>` | The Export Code card and its preview (`export.html` in a frame) |
+| API tests · SQL test cases · DB sessions | `#/api?r=<id>` · `#/sql` · `#/db?s=<id>&change=<id>` | `apitest.html`, `sqltest.html` and `dbtest.html` in a frame (`?embed=1`). Opened on their own, these pages go to the dashboard |
+| Settings · Data & backup | `#/settings` · `#/data` | The popup's settings; storage used, backup, restore, clear |
+
+From the popup: **SQL Test Case Designer**, **API Tests** and **DB Test Session** open their dashboard pages; ✂ Edit
+on a recent capture, and an image opened or pasted in the popup's 🖼 Image Editor, open the dashboard's editor;
+**View** on the Adminer panel opens DB sessions on that session.
 
 ---
 
@@ -85,17 +113,17 @@ The popup has five tabs, reorderable by drag-and-drop. The last active tab is re
 (The tab was called **Data** until 1.0.29, and held the schedule and the CSV run too.)
 - Global variables table (`${varName}` → value); renaming a variable renames it in every scenario using it — see [Variable System](#variable-system)
 - **Export Code** — turn any saved scenario into a JS Bookmarklet, a Selenium Python script or pytest test, a Playwright Test spec, a Robot Framework test or a Selenium Java TestNG class
-- **SQL Test Case Designer** — opens `sqltest.html` in its own tab (see below)
-- **API Tests** — opens `apitest.html`: API requests in folders, checks, environments, Postman / cURL import (see below)
-- **DB Test Session** — opens `dbtest.html`: the changes recorded in Adminer and the SQL to undo them
+- **SQL Test Case Designer** — opens the dashboard's SQL test cases page (see below)
+- **API Tests** — opens the dashboard's API tests page: API requests in folders, checks, environments, Postman / cURL import (see below)
+- **DB Test Session** — opens the dashboard's DB sessions page: the changes recorded in Adminer and the SQL to undo them
 
 ### Capture
 - Screenshot: Visible, Full Page, Scroll (down / across), Segment (down / across), Element, Window — a line under the buttons says what each kind does. A Full Page capture starts from the top of the page and puts it back where it was afterwards, the zoom too
 - Crop/edit mode for all capture types
 - **Every capture is copied to the clipboard** as well as saved (paste it with Ctrl+V), with no setting for it (`bg/screenshot/after-capture.js`). Only a focused page in a secure context may write the clipboard: the popup copies when it is open (a Full or Scroll capture keeps it open), otherwise the captured page's content script does (`COPY_IMAGE`), the editor copies what it saves, and the window-capture page copies its frame (without the watermark). A page that cannot — `http://` other than localhost, no focus, `chrome://` — leaves the toast or notification saying "not copied", and Recent captures can still copy it. A run's Screenshot steps, CSV shots and failure pictures are not copied
-- **Recent captures** under the buttons: the last 20 captures or 50 MB, newest first, kept in IndexedDB on this computer (`shared/recent-captures.js`; not in Backup / Restore). A click on one: 📋 Copy, ✂ Edit, ⬇ Save again (as the Settings save captures), 🔍 Compare with… (then a second one: Image Diff opens on the two), 🗑 Remove; Clear forgets the list, the files stay
+- **Recent captures** under the buttons: the last 20 captures or 50 MB, newest first, kept in IndexedDB on this computer (`shared/recent-captures.js`; not in Backup / Restore). A click on one: 📋 Copy, ✂ Edit (in the dashboard's editor), ⬇ Save again (as the Settings save captures), 🔍 Compare with… (then a second one: Image Diff opens on the two), 🗑 Remove; Clear forgets the list, the files stay
 - **Image Diff** (pixel-level comparison, `shared/pixel-diff.js`): two files, or two Recent captures. Four ways to look — Pink (changed pixels in pink, the rest dimmed), ↔ Drag (A left of a line moved by dragging on the picture or with ← / →), ◑ Blink, ▥ Side by side. Pictures of two sizes are compared over the part they share, and a ⚠ line says so (the box can be unticked to count the rest as changed). **▭ Leave a box out**: boxes drawn on the picture (a clock, an ad) are left out of the count, and remembered for that pair of sizes (`diffIgnore_v1`, 20 pairs)
-- Standalone image editor for any image from the clipboard or a file. Its tools: crop, draw, rectangle, ellipse, arrow, text, blur, **① Step** (`N`: numbered circles, Undo takes the number back too), **▮ Redact** (`X`: a solid black box — blur only pixelates), **◎ Spotlight** (`S`: everything outside the box dimmed), rotate, flip. Undo keeps as many steps as fit in 400 MB (at least one): a 1000 × 40 000 full-page shot keeps 2, and the Undo button says so
+- 🖼 Image Editor: an image from the clipboard or a file joins Recent captures and opens in the dashboard's editor (`editor.html`, which the crop after a capture opens in a window too). Its tools: crop, draw, rectangle, ellipse, arrow, text, blur, **① Step** (`N`: numbered circles, Undo takes the number back too), **▮ Redact** (`X`: a solid black box — blur only pixelates), **◎ Spotlight** (`S`: everything outside the box dimmed), rotate, flip. Undo keeps as many steps as fit in 400 MB (at least one): a 1000 × 40 000 full-page shot keeps 2, and the Undo button says so
 
 ### Highlight
 - Select text on a page to highlight it in one of 5 colours (yellow, green, pink, blue, orange), with an optional note per highlight
@@ -655,7 +683,7 @@ The limits that remain are listed in [docs/known-issues.md](docs/known-issues.md
 
 ## SQL Test Case Designer
 
-Opened from **Tools → Analyze a SQL query**, this is a standalone page (`sqltest.html`) that parses a SQL
+Opened from **Tools → Analyze a SQL query**, this is the dashboard's SQL page (`sqltest.html` in a frame) that parses a SQL
 statement and derives a numbered test case list from it. Nothing is sent anywhere — tokenising, parsing and
 generation all run locally in the page.
 
@@ -796,7 +824,7 @@ that each per-table CSV comes out square.
 
 ## API Tests
 
-Opened from **Tools → API Tests → Manage API tests**, a full-tab page (`apitest.html`) that keeps API requests in
+Opened from **Tools → API Tests → Manage API tests**, the dashboard's API page (`apitest.html` in a frame) that keeps API requests in
 folders, sends them and checks what comes back. Requests go out with `fetch` from the extension page, so CORS
 does not apply and the browser's cookies for the site go along (a request's **Settings** tab turns that off).
 Nothing runs on its own: a request is sent on **Send** or **Run**.
@@ -1141,6 +1169,12 @@ All hotkeys are configurable in the **Settings** tab and synced via `chrome.stor
 
 `content.js` is injected into **all frames**; recorded actions carry the originating `frameId` so playback targets the right frame.
 
+The dashboard is `dashboard.html` + `dashboard/`: `app.js` (the frame, the router, search), `store.js` (reads
+`chrome.storage` and the Recent captures, watches them, writes through the worker), `model.js` (pure: verdicts,
+streaks, schedules of the day, the search index; `tests/dashboard-model.test.mjs`) and one file per group of pages
+in `dashboard/views/`. API, SQL, DB, the editor and Export code are their own pages in a frame (`?embed=1`,
+`shared/ui/rail.js`; `export.html` + `popup/export/page.js`).
+
 The popup's Record & Play and Tools tabs start in `popup/main.js`, whose `initMain()` runs the parts in a fixed
 order: `popup/record/` (recording, the action form, the preview, the Switch builder), `popup/scenarios/` (list,
 save, folders, rename / delete, import / export, backup), `popup/run/` (playback, run list, schedules),
@@ -1184,7 +1218,7 @@ dbtools/{session,executor,rollback,panel,i18n}.js
 dbtest.html + dbtools/manager.js               the review-and-roll-back page (parts in dbtools/manager/)
 ```
 
-The service worker's only involvement is opening that page. Rollback is driven from the Adminer tab, because a
+The service worker's only involvement is opening the dashboard on that page (`shared/open-dashboard.js`). Rollback is driven from the Adminer tab, because a
 request from the extension's own origin is cross-site and would not carry Adminer's session cookie.
 
 ### System States
@@ -1434,7 +1468,7 @@ as well an editor, a terminal or a design tool.
 
 **Watermark** is applied in the service worker via `OffscreenCanvas` — supports `{url}` and `{datetime}` tokens, configurable font size.
 
-**Image Diff** tool compares two screenshots pixel-by-pixel with adjustable sensitivity threshold. A standalone **Image Editor** (`editor.html`, opened in a detached window) can crop and annotate any image from the clipboard or a file.
+**Image Diff** tool compares two screenshots pixel-by-pixel with adjustable sensitivity threshold. The **Image Editor** (`editor.html`) crops and annotates: in a detached window after a capture with crop, in the dashboard for a recent capture or an image from the clipboard or a file.
 
 ---
 
