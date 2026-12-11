@@ -485,3 +485,6 @@ input:is([type="checkbox"],[type="range"],[type="color"]):focus-visible {
   border-radius: 50%;
   pointer-events: none;
 }
+
+/* In the dashboard (?embed=1): a page of it, not a window — nothing to close. */
+.embedded #btnCancel, .embedded #btnTheme { display: none; }

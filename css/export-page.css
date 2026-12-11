@@ -1,0 +1,15 @@
+/* export.html: the popup's Export Code card on the left, its export dialog filling the rest. */
+body.export-page { width: auto; min-height: 0; max-height: none; height: 100vh; overflow: hidden; display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; padding: 16px; }
+.export-page-side { min-height: 0; overflow: auto; }
+.export-page-side .card { margin: 0; }
+.export-page-side .card-help-btn { display: none; }
+.export-page-main { min-height: 0; display: flex; }
+.export-page-hint { margin: auto; color: var(--muted); }
+.export-page .export-bm-modal { display: none; position: static; inset: auto; background: none; padding: 0; z-index: auto; flex: 1; min-width: 0; }
+.export-page .export-bm-modal.show { display: flex; }
+.export-page .export-bm-content { height: 100%; box-shadow: none; border: 1px solid var(--border); }
+.export-page #exportClose { display: none !important; } /* the popup styles it with !important */
+@media (max-width: 760px) {
+  body.export-page { grid-template-columns: 1fr; height: auto; overflow: auto; }
+  .export-page .export-bm-content { height: 80vh; }
+}

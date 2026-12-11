@@ -233,7 +233,12 @@ function generate() {
   render(result);
 }
 
+// export.html (the dashboard's Export code page) shows the modal as the page itself:
+// nothing behind it to lock or keep focus out of, and nothing to close it to.
+const inline = () => document.body.classList.contains('export-page');
+
 function close() {
+  if (inline()) return;
   const modal = byId('Modal');
   modal?.classList.remove('show');
   modal?.setAttribute('aria-hidden', 'true');
@@ -299,9 +304,11 @@ function open() {
     generate();
     modal.classList.add('show');
     modal.setAttribute('aria-hidden', 'false');
-    lockScroll();
     switchTab('preview');
-    run.releaseFocus = trapFocus(modal);
+    if (!inline()) {
+      lockScroll();
+      run.releaseFocus = trapFocus(modal);
+    }
     // Focus on the open tab, not on ✕: Enter there would close what was just opened.
     modal.querySelector('.export-bm-tab.active')?.focus();
   };

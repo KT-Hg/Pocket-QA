@@ -74,6 +74,21 @@ function showConfirm(msg, onConfirm, { title = 'Confirm', danger = false, okLabe
   okBtn.onclick = () => { cleanup(); close(); onConfirm(); };
 }
 
+/**
+ * A capture of the Recent captures list as GET_PENDING_CROP answers: { crop:
+ * { dataUrl, downloadPath, saveAs } }, or {} when it is gone. A classic script
+ * cannot import, so the modules come in through import().
+ */
+async function _captureToEdit(id) {
+  const [{ getRecent, blobToDataUrl }, { buildScreenshotFilename }] = await Promise.all([
+    import("./shared/recent-captures.js"), import("./bg/screenshot/filename.js"),
+  ]);
+  const shot = await getRecent(id).catch(() => null);
+  if (!shot?.blob) return {};
+  const base = String(shot.name || `${shot.kind}.png`).split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
+  return { crop: { dataUrl: await blobToDataUrl(shot.blob), downloadPath: buildScreenshotFilename(`${base}_edited`, null), saveAs: false } };
+}
+
 (async () => {
 
   /* === 1. Shortcut system === */
@@ -192,8 +207,15 @@ function showConfirm(msg, onConfirm, { title = 'Confirm', danger = false, okLabe
    * The token identifies which capture this window was opened for; the background
    * keeps the entry alive until the window closes, so a reload lands here again
    * and gets the same image back. */
-  const _cropToken = new URLSearchParams(location.search).get("crop");
-  const res = await chrome.runtime.sendMessage({ type: "GET_PENDING_CROP", token: _cropToken });
+  const _params = new URLSearchParams(location.search);
+  const _cropToken = _params.get("crop");
+  // ?embed=1&capture=<id>: in the dashboard (dashboard.html), on a capture of the
+  // Recent captures list, read here rather than handed over by the worker. Saved
+  // under the name ✂ Edit in the popup gives it (bg/handlers/capture.js OPEN_IMAGE_EDITOR).
+  const _embedded = _params.has("embed");
+  if (_embedded) document.documentElement.classList.add("embedded");
+  const res = _params.has("capture") ? await _captureToEdit(Number(_params.get("capture")))
+    : await chrome.runtime.sendMessage({ type: "GET_PENDING_CROP", token: _cropToken });
   if (!res?.crop) {
     // Closing silently here was indistinguishable from a crash. Say what happened,
     // then close — the capture itself is gone and cannot be recovered.
@@ -1381,7 +1403,9 @@ function showConfirm(msg, onConfirm, { title = 'Confirm', danger = false, okLabe
           canvasToClipboard(canvas).then((copied) => {
             showSaveToast(copied ? `${okLabel} · copied to clipboard` : `${okLabel} — not copied to the clipboard`, !copied);
             const SAVED_THEN_CLOSE_MS = 1200; // the toast is seen, then the editor goes
-            setTimeout(() => window.close(), SAVED_THEN_CLOSE_MS);
+            // In the dashboard the editor is a page, not a window of its own: it stays.
+            if (_embedded) restore();
+            else setTimeout(() => window.close(), SAVED_THEN_CLOSE_MS);
           });
           return;
         }
