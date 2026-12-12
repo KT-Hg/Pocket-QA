@@ -8,6 +8,7 @@ Built for manual testers, QA engineers, developers and product teams who want re
 • While you record, a "● Recording" bar stays on the page; ✓ Check (or Alt + click) adds a check from the element you point at: its text, its value, that it is visible, or the URL
 • Replay one scenario, run several in sequence, loop N times, or schedule a run for later (once or every day)
 • Play only part of a scenario: from step N, up to step N, or just that step
+• Pause before any step (or press ⏸ Pause while a scenario plays), then go on, play one step at a time, or stop
 • Run as a phone or tablet, on Fast 4G, 3G, Slow 3G or offline
 • Recording and playback follow a new tab the page opens, and come back when it closes
 • Playback works inside iframes and continues where it left off after the page reloads
@@ -44,6 +45,15 @@ Built for manual testers, QA engineers, developers and product teams who want re
 • Locator check: steps whose fallback locators no longer point at the same element are listed, to update in one click
 
 
+▸ DASHBOARD: EVERYTHING ON ONE PAGE
+• The dashboard button in the popup opens a full page over all your Pocket QA data: overview, scenarios by folder, runs, schedules, captures, highlights, variables and settings
+• The Overview shows the scenario failing longest and a likely cause: a database session that changed rows and was never rolled back, or an API request that failed
+• Pass rate and runs over the last 7 days, every scenario's last 20 runs, today's schedule and runs per day
+• While scenarios fail, the popup's dashboard button turns into a red pill with their count, such as "2 failing"
+• API tests, SQL test cases, database sessions, the image editor and code export all open in the dashboard
+• Search scenarios, captures, highlights, variables and API requests with Ctrl K
+
+
 ▸ DATA-DRIVEN TESTING WITH CSV
 • Run a scenario once for every row of a CSV file; the header row names the variables
 • Each row gets its own Run Result and a list of the steps that failed
@@ -62,6 +72,7 @@ Plus JSON export / import of scenarios and folders, and full backup / restore of
 
 ▸ SCREENSHOTS AND IMAGE TOOLS
 • Capture the visible area, the full page, scrolling captures (vertical / horizontal), segments, a single element or a whole window
+• 📱 All sizes: the full page at phone, tablet and desktop widths, telling you which one scrolls sideways
 • Every capture is also copied to the clipboard and kept under Recent captures: copy it again, edit it, save it again or compare it
 • Crop and edit every capture: arrows, boxes, text, blur, step numbers, redact and spotlight; a standalone image editor opens images from the clipboard or a file
 • Pixel-level image diff to compare two screenshots: changed pixels in pink, a drag line, blink, or side by side, even when the sizes differ

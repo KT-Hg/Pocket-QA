@@ -8,6 +8,7 @@ Dành cho tester manual, kỹ sư QA, lập trình viên và đội sản phẩm
 • Trong lúc ghi, thanh "● Recording" luôn hiện trên trang; ✓ Check (hoặc Alt + click) thêm bước kiểm tra từ phần tử bạn chỉ vào: văn bản, giá trị, đang hiển thị, hoặc URL
 • Phát lại một kịch bản, chạy nhiều kịch bản nối tiếp, lặp N lần, hoặc hẹn giờ chạy (một lần hay hằng ngày)
 • Chỉ chạy một phần kịch bản: từ bước N, tới bước N, hoặc riêng bước đó
+• Tạm dừng trước một bước bất kỳ (hoặc bấm ⏸ Pause khi kịch bản đang chạy), rồi chạy tiếp, chạy từng bước một hoặc dừng hẳn
 • Chạy như trên điện thoại hoặc máy tính bảng, với mạng Fast 4G, 3G, Slow 3G hoặc không có mạng
 • Khi ghi và khi phát lại đều đi theo tab mới mà trang mở ra, và quay về khi tab đó đóng
 • Chạy được trong iframe và tự chạy tiếp sau khi trang tải lại
@@ -44,6 +45,15 @@ Dành cho tester manual, kỹ sư QA, lập trình viên và đội sản phẩm
 • Kiểm tra locator: liệt kê các bước có locator dự phòng không còn trỏ cùng một phần tử, cập nhật chỉ một cú click
 
 
+▸ DASHBOARD: MỌI THỨ TRÊN MỘT TRANG
+• Nút dashboard trên popup mở một trang đầy đủ với toàn bộ dữ liệu của Pocket QA: tổng quan, kịch bản theo thư mục, các lần chạy, lịch chạy, ảnh chụp, phần tô sáng, biến và cài đặt
+• Trang Tổng quan (Overview) chỉ ra kịch bản lỗi lâu nhất và nguyên nhân có thể: một phiên cơ sở dữ liệu đã thay đổi dữ liệu mà chưa hoàn tác, hoặc một request API bị lỗi
+• Tỉ lệ đạt và số lần chạy trong 7 ngày qua, 20 lần chạy gần nhất của mỗi kịch bản, lịch chạy hôm nay và số lần chạy mỗi ngày
+• Khi có kịch bản đang lỗi, nút dashboard trên popup chuyển thành nhãn đỏ kèm số lượng, ví dụ "2 failing"
+• Kiểm thử API, test case SQL, phiên cơ sở dữ liệu, trình chỉnh sửa ảnh và xuất code đều mở trong dashboard
+• Tìm kịch bản, ảnh chụp, phần tô sáng, biến và request API bằng Ctrl K
+
+
 ▸ KIỂM THỬ THEO DỮ LIỆU VỚI CSV
 • Chạy một kịch bản cho từng dòng của file CSV; dòng tiêu đề là tên các biến
 • Mỗi dòng có kết quả riêng và danh sách các bước bị lỗi
@@ -62,6 +72,7 @@ Ngoài ra còn xuất / nhập kịch bản và thư mục dạng JSON, sao lưu
 
 ▸ CHỤP MÀN HÌNH VÀ CÔNG CỤ ẢNH
 • Chụp vùng đang xem, toàn trang, chụp cuộn (dọc / ngang), chụp theo đoạn, một phần tử hoặc cả một cửa sổ
+• 📱 All sizes: chụp toàn trang ở độ rộng điện thoại, máy tính bảng và máy tính, cho biết độ rộng nào bị cuộn ngang
 • Mọi ảnh chụp đều được chép vào clipboard và giữ trong Recent captures: chép lại, sửa, lưu lại hoặc so sánh
 • Cắt và chỉnh sửa mọi ảnh chụp: mũi tên, khung, chữ, làm mờ, số thứ tự bước, che kín và làm nổi; trình chỉnh sửa ảnh riêng mở ảnh từ clipboard hoặc từ file
 • So sánh hai ảnh chụp đến từng điểm ảnh: tô hồng chỗ khác, kéo đường chia, nháy qua lại hoặc đặt cạnh nhau, kể cả khi hai ảnh khác cỡ
