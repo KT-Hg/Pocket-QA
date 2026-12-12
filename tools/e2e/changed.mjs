@@ -64,7 +64,7 @@ const RULES = [
   [['popup/theme.js'], [...POPUP, 'pages']],
   [['popup.html', 'popup/main.js', 'popup/init.js', 'popup/dom.js', 'popup/utils.js', 'popup/connection.js',
     'popup/ui-state.js', 'popup/settings.js', 'popup/tab-activation.js', 'popup/notices.js', 'popup/update-banner.js',
-    'popup/ui/', 'popup/help/', 'popup/lib/', 'css/popup/'], POPUP],
+    'popup/ui/', 'popup/help/', 'popup/lib/', 'css/popup/'], [...POPUP, 'dashboard']],
 ];
 
 const matches = (rule, path) => (rule instanceof RegExp ? rule.test(path)

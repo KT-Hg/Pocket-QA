@@ -57,10 +57,11 @@ Requires **Chrome 109 or newer**.
 
 ## Dashboard
 
-**📊** in the popup's status bar opens the dashboard, `dashboard.html`: a page of the extension, so it reads the
-popup's own storage and the Recent captures, and changes them through the service worker as the popup does. What
-needs a wide screen lives there; the popup keeps the quick actions. There is one dashboard tab: a button that opens
-it again brings that tab forward on the page it names.
+The dashboard button at the right of the popup's status bar opens the dashboard, `dashboard.html`: a page of the
+extension, so it reads the popup's own storage and the Recent captures, and changes them through the service worker as
+the popup does. What needs a wide screen lives there; the popup keeps the quick actions. There is one dashboard tab: a
+button that opens it again brings that tab forward on the page it names. While scenarios are failing or broken, the
+dashboard button becomes a red pill with their count ("2 failing"), the same count as the Overview.
 
 | Page | Route | What it shows |
 |---|---|---|

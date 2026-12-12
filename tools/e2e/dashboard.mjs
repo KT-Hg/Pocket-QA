@@ -15,10 +15,12 @@
  *   dash-links    an old link to a tool page (dbtest.html?session=…, apitest.html#case=…)
  *                 lands on its dashboard route, ?embed=1 stays put; the popup's buttons
  *                 and the Adminer panel's View open one dashboard tab, moved to the route
+ *   dash-pill     the popup's dashboard button becomes a pill with the count of failing scenarios
+ *                 when a run fails, and goes back when it passes, with the popup open
  */
 
 import { sleep } from '../lib/cdp-browser.mjs';
-import { PAGE_SETTLE_MS, POLL_MS, POPUP_SETTLE_MS, check, fail } from './harness.mjs';
+import { PAGE_SETTLE_MS, POLL_MS, POPUP_SETTLE_MS, check, fail, openPopup } from './harness.mjs';
 
 const ROUTES = ['overview', 'scenarios', 'runs', 'schedules', 'schedules?tab=csv', 'captures', 'editor', 'diff', 'highlights',
   'variables', 'export', 'api', 'sql', 'db', 'settings', 'data'];
@@ -159,10 +161,31 @@ export async function checkLinks(ctx) {
   }
 }
 
+export async function checkPill(ctx) {
+  const { id } = await ctx.send({ type: 'CREATE_SCENARIO', name: 'Dashboard pill' });
+  const popup = await openPopup(ctx);
+  const shown = `(() => { const b = document.getElementById('openDashboard'); return b.classList.contains('failing') ? b.querySelector('.dash-n').textContent : ''; })()`;
+  const lastRun = (status) => ctx.ext.evaluate(`chrome.storage.local.get('runHistory').then(({ runHistory = {} }) =>
+    chrome.storage.local.set({ runHistory: { ...runHistory, ${JSON.stringify(id)}: [{ status: '${status}', startedAt: Date.now() }] } }))`);
+  try {
+    const before = await popup.evaluate(shown);
+    const n = Number(before.match(/^\d+/)?.[0] || 0);
+    await lastRun('failed');
+    check(await waitFor(popup, `${shown} === '${n + 1} failing'`), 'a run that fails turns the dashboard button into a pill with the count, in the open popup', { before });
+    await lastRun('passed');
+    check(await waitFor(popup, `${shown} === '${n ? `${n} failing` : ''}'`), 'passing again, the count drops; none failing, the icon alone', { before });
+    if (popup.errors().length) fail(`popup errors: ${popup.errors().join(' | ')}`);
+  } finally {
+    await popup.close();
+    await ctx.send({ type: 'DELETE_SCENARIO', scenarioId: id });
+  }
+}
+
 export const CHECKS = [
   ['dash-routes', 'Every dashboard page at three sizes', checkRoutes],
   ['dash-data', 'The dashboard reads the storage and writes through the worker', checkData],
   ['dash-play', 'Play from the dashboard runs in the web tab picked', checkPlay],
   ['dash-theme', 'One theme for the dashboard, the popup and the framed pages', checkTheme],
   ['dash-links', 'Old links, the popup’s buttons and the Adminer panel open the dashboard', checkLinks],
+  ['dash-pill', 'The popup’s dashboard button shows how many scenarios fail', checkPill],
 ];

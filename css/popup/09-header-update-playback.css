@@ -449,6 +449,29 @@ body.update-locked .cap-edit-btn:hover { transform: none; }
   line-height: 1;
 }
 
+/* The dashboard button: a line icon (the dashboard demo's); with scenarios failing, a pill
+   with their count, and the status text gives way to it. */
+.status-bar .status-label { min-width: 0; }
+.status-bar #openDashboard { display: inline-flex; align-items: center; gap: 4px; }
+.status-bar #openDashboard .dash-i {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.status-bar #openDashboard.failing {
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+.status-bar #openDashboard.failing:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 22%, transparent); }
+.status-bar #openDashboard .dash-n { font-size: 11px; font-weight: 600; white-space: nowrap; }
+.status-bar #openDashboard .dash-n:empty { display: none; }
+
 .status-bar .icon-btn:hover {
   background: var(--secondary-bg);
   color: var(--text);

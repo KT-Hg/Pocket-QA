@@ -9,6 +9,8 @@
 
 import { initTheme } from './theme.js';
 import { openDashboard } from '../shared/open-dashboard.js';
+import { buildModel } from '../dashboard/model.js';
+import { RUN_HISTORY_KEY } from '../shared/storage-keys.js';
 // Starts the status bar's poll when it loads; kept second, where it always loaded.
 import './connection.js';
 import { initScreenshots } from './screenshots.js';
@@ -70,8 +72,30 @@ function initPageButton(buttonId, route) {
   document.getElementById(buttonId)?.addEventListener('click', () => openDashboard(route).then(() => window.close()));
 }
 
+/**
+ * The dashboard button: an icon while no scenario fails; a pill with "N failing" while
+ * some do, counted by the dashboard's own model so it matches the Overview.
+ */
+function initDashboardCount() {
+  const btn = document.getElementById('openDashboard');
+  if (!btn) return;
+  const idle = btn.title;
+  const paint = ({ scenarios, [RUN_HISTORY_KEY]: runHistory }) => {
+    const n = buildModel({ scenarios, runHistory }).failing.length;
+    const what = `${n} scenario${n === 1 ? '' : 's'} failing or broken`;
+    btn.classList.toggle('failing', n > 0);
+    btn.querySelector('.dash-n').textContent = n ? `${n} failing` : '';
+    btn.title = n ? `${what} — open the dashboard` : idle;
+    btn.setAttribute('aria-label', n ? `Open the dashboard, ${what}` : 'Open the dashboard');
+  };
+  const load = () => chrome.storage.local.get(['scenarios', RUN_HISTORY_KEY], paint);
+  load();
+  chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.scenarios || c[RUN_HISTORY_KEY])) load(); });
+}
+
 function initFullPages() {
   initPageButton('openDashboard', '/overview');
+  initDashboardCount();
   initPageButton('openSqlCases', '/sql');
   initPageButton('openApiCases', '/api');
   initPageButton('openDbTools', '/db');
