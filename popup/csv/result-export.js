@@ -11,6 +11,7 @@ import { applyVars } from '../../bg/interpolate.js';
 import { rowVerdict, verdictLabel } from '../../shared/verdict.js';
 import { buildScreenshotFilename, safeName } from '../../bg/screenshot/filename.js';
 import { ZipWriter } from '../lib/zip-writer.js';
+import { reportHtml } from './result-report.js';
 
 function _b64Bytes(b64) {
   const bin = atob(b64);
@@ -103,38 +104,43 @@ function _buildAllHeaders(originalHeaders, results, screenshots, ssVarOrder) {
   return [...baseHeaders, ...extra, ...ssHeaders];
 }
 
-// Colour of a Run Result cell in the HTML file.
-const VERDICT_COLOR = { passed: '#16a34a', failed: '#dc2626', broken: '#d97706', stopped: '#6b7280' };
-
-// HTML export — images as base64 <img> tags
-export function generateResultHtml(originalHeaders, originalRows, results, screenshots, ssVarOrder) {
-  const allHeaders = _buildAllHeaders(originalHeaders, results, screenshots, ssVarOrder);
-  const imgCols = new Set();
-  Object.keys(screenshots || {}).forEach(key => {
-    const vn = key.split(':').slice(1).join(':');
-    const ci = allHeaders.indexOf(vn);
-    if (ci >= 0) imgCols.add(ci);
-  });
-  const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  const hRow = [...allHeaders, ...RESULT_COLS].map((h, i) => `<th${imgCols.has(i) ? ' style="min-width:200px"' : ''}>${esc(h)}</th>`).join('');
-  const rows = results.map(r => {
-    const orig = originalRows[r.rowIndex] || {};
-    const cells = allHeaders.map((h, ci) => {
-      if (imgCols.has(ci)) {
-        const b64 = (screenshots || {})[`${r.rowIndex}:${h}`];
-        return b64 ? `<td><img src="data:image/png;base64,${b64}" style="max-width:200px;max-height:130px;display:block;border-radius:3px;"/></td>` : '<td></td>';
+/**
+ * The data of the HTML report (result-report.js): the columns as the other files
+ * have them, each in its group — `input` (a column of the CSV), `read` (a variable
+ * the run wrote) or `shot` (a screenshot) — and per row its verdict, its values,
+ * its images as data URLs and its failures.
+ */
+export function reportModel(originalHeaders, originalRows, results, screenshots, ssVarOrder, meta = {}) {
+  const ss = screenshots || {};
+  const allHeaders = _buildAllHeaders(originalHeaders, results, ss, ssVarOrder);
+  const shot = new Set([...(ssVarOrder || []), ...Object.keys(ss).map((key) => key.slice(key.indexOf(':') + 1))]);
+  const csv = new Set(originalHeaders);
+  const cols = allHeaders.map((k) => ({ k, label: k, g: shot.has(k) ? 'shot' : csv.has(k) ? 'input' : 'read' }));
+  return {
+    meta: { scenario: meta.scenario || '', file: meta.file || '', version: meta.version || '', time: meta.time || '' },
+    cols,
+    rows: results.map((r) => {
+      const orig = originalRows[r.rowIndex] || {};
+      const d = {}, s = {};
+      for (const { k, g } of cols) {
+        if (g !== 'shot') d[k] = String(r.vars?.[k] ?? orig[k] ?? '');
+        else if (ss[`${r.rowIndex}:${k}`]) s[k] = `data:image/png;base64,${ss[`${r.rowIndex}:${k}`]}`;
       }
-      return `<td>${esc(r.vars?.[h] ?? orig[h] ?? '')}</td>`;
-    }).join('');
-    const [verdict, bugVal] = _resultCells(r);
-    const bugStyle = bugVal ? ' style="color:#dc2626;font-weight:600;"' : '';
-    return `<tr>${cells}<td style="color:${VERDICT_COLOR[rowVerdict(r)]};font-weight:600;white-space:nowrap;">${esc(verdict)}</td>`
-      + `<td${bugStyle}>${esc(bugVal)}</td></tr>`;
-  }).join('\n');
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>CSV Result</title>
-<style>body{font-family:sans-serif;font-size:13px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:6px 8px;vertical-align:top}th{background:#f3f4f6;font-weight:bold}tr:nth-child(even){background:#f9fafb}</style>
-</head><body><h2>CSV Run Result (${results.length} rows)</h2>
-<table><thead><tr>${hRow}</tr></thead><tbody>\n${rows}\n</tbody></table></body></html>`;
+      return {
+        n: r.rowIndex + 1, v: rowVerdict(r), d, s,
+        // A failure recorded before Assert has no kind: broken, as verdict.js reads it.
+        f: (r.failures || []).map((f) => ({
+          index: f.index, type: f.type || '', label: f.label || '', reason: f.reason || '',
+          kind: f.kind === 'assert' ? 'assert' : 'broken', sc: f.scenarioId || '', scName: f.scenarioId ? f.scenarioName || f.scenarioId : '',
+        })),
+      };
+    }),
+  };
+}
+
+// HTML export — the report page (result-report.js), screenshots inline.
+export function generateResultHtml(originalHeaders, originalRows, results, screenshots, ssVarOrder, meta) {
+  return reportHtml(reportModel(originalHeaders, originalRows, results, screenshots, ssVarOrder, meta));
 }
 
 // XLSX export — images placed in cells via drawing anchors

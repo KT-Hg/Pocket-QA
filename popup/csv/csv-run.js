@@ -177,6 +177,7 @@ export function initCsvRun() {
     const reader = new FileReader();
     reader.onload = () => {
       ui.csvParsed = parseCSV(reader.result);
+      if (ui.csvParsed) ui.csvParsed.fileName = file.name;
       if (!ui.csvParsed) {
         if (previewEl) previewEl.textContent = "Invalid CSV (need at least 1 header row + 1 data row)";
         chrome.storage.local.remove("csvSessionData");
@@ -185,7 +186,7 @@ export function initCsvRun() {
       if (previewEl) {
         previewEl.textContent = `${ui.csvParsed.rows.length} rows, columns: ${ui.csvParsed.headers.join(", ")}`;
       }
-      chrome.storage.local.set({ csvSessionData: { headers: ui.csvParsed.headers, rows: ui.csvParsed.rows } });
+      chrome.storage.local.set({ csvSessionData: { headers: ui.csvParsed.headers, rows: ui.csvParsed.rows, fileName: file.name } });
     };
     reader.readAsText(file);
   });
@@ -211,7 +212,15 @@ export function initCsvRun() {
           const ss         = ssRes?.screenshots || {};
           const ssVarOrder = ssRes?.ssVarOrder  || [];
           if (format === "html") {
-            const html = generateResultHtml(ui.csvParsed.headers, ui.csvParsed.rows, results, ss, ssVarOrder);
+            // The scenario chosen last stands in for the one that ran, as for the ZIP's names.
+            const sel = document.getElementById("csvScenarioSelect");
+            const meta = {
+              scenario: sel?.value ? sel.selectedOptions[0]?.textContent || "" : "",
+              file: ui.csvParsed.fileName || "",
+              version: chrome.runtime.getManifest().version,
+              time: new Date().toLocaleString(),
+            };
+            const html = generateResultHtml(ui.csvParsed.headers, ui.csvParsed.rows, results, ss, ssVarOrder, meta);
             downloadBlob(new Blob([html], { type: "text/html;charset=utf-8;" }), `csv_result_${ts}.html`);
           } else if (format === "xlsx") {
             const blob = generateResultXlsx(ui.csvParsed.headers, ui.csvParsed.rows, results, ss, ssVarOrder);

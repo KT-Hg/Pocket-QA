@@ -15,7 +15,8 @@
  *   csv-zip-run   a CSV run (john, kate, john) downloaded as a ZIP from the popup:
  *                 folders "abc ${name}" (abc john_2 for the repeat; _01 … with Add
  *                 row number, downloaded again with no new run), the image of a
- *                 Screenshot → Variable named by its Filename; HTML / XLSX unchanged.
+ *                 Screenshot → Variable named by its Filename; HTML / XLSX unchanged, and the
+ *                 HTML report opens to its rows with no page error.
  *                 The first popup after the run opens the CSV card; the next one leaves
  *                 it closed (it used to open on every popup while results were kept)
  */
@@ -23,6 +24,7 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { sleep } from '../lib/cdp-browser.mjs';
 import { PLAY_TIMEOUT_MS, POLL_MS, POPUP_SETTLE_MS, SETTLE_MS, check, closeQuietly, fail, makeScenario, openPopup, reloadTestPage } from './harness.mjs';
 
@@ -188,11 +190,26 @@ export async function checkCsvZipRun(ctx) {
     check(JSON.stringify(numbered) === JSON.stringify(entries(['abc john_01', 'abc kate_02', 'abc john_03'])),
       'with Add row number: abc john_01, abc kate_02, abc john_03 — downloaded again, no new run', numbered);
     // HTML and XLSX: the variables' columns and images as before; the Filename is nowhere.
-    const html = readFileSync(await download('html'), 'utf8');
+    const htmlPath = await download('html');
+    const html = readFileSync(htmlPath, 'utf8');
+    const data = JSON.parse(html.match(/<script type="application\/json" id="data">([\s\S]*?)<\/script>/)[1]);
+    const imgs = data.rows.reduce((n, r) => n + Object.keys(r.s).length, 0);
     const xlsx = readFileSync(await download('xlsx')).toString('latin1');
-    check(/<th[^>]*>after<\/th>/.test(html) && (html.match(/<img /g) || []).length === 6 && !html.includes('_after')
+    check(data.cols.some((c) => c.k === 'after' && c.g === 'shot') && imgs === 6 && !html.includes('_after')
       && xlsx.includes('xl/media/image6.png') && !xlsx.includes('_after'),
-    'HTML / XLSX: one column per variable, six images, no Filename', { imgs: (html.match(/<img /g) || []).length });
+    'HTML / XLSX: one column per variable, six images, no Filename', { imgs, cols: data.cols });
+    // The HTML report opened as the user would: a row per CSV row, one opens to its fields.
+    const report = await ctx.browser.openPage(pathToFileURL(htmlPath).href, { width: 1280, height: 900 });
+    await sleep(SETTLE_MS);
+    const shown = await report.evaluate(`(() => {
+      const rows = document.querySelectorAll('tr.d-r');
+      rows[1]?.click();
+      return { rows: rows.length, fields: document.querySelectorAll('.d-x .fr').length,
+        verdicts: [...rows].map((r) => r.querySelector('.pill')?.textContent), scenario: document.title };
+    })()`);
+    check(shown.rows === 3 && shown.fields > 0 && shown.verdicts.join() === 'Passed,Failed,Broken' && !report.errors().length,
+      'the HTML report shows its three rows, a row opens to its fields, no page error', { ...shown, errors: report.errors() });
+    await report.close();
     if (popup.errors().length) fail(`popup errors: ${popup.errors().join(' | ')}`);
     const first = await cardOpen();
     await popup.close();
