@@ -786,17 +786,12 @@ body[data-active-tab="tabRecord"] #lockOverlayRecord.is-visible {
 }
 
 /* === Export Code Card (Tools tab) === */
+/* The formats, one per row: the format's colour on its icon tile only, the name with
+   what it makes under it, a chevron at the end. One column fits the popup and the
+   280px side of export.html alike, where two by two wrapped every name. */
 .export-code-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-/* An odd last button, alone on its row, keeps a column's width (half the 8px gap off) and sits in the middle. */
-.export-code-grid > .export-code-btn:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-  justify-self: center;
-  width: calc(50% - 4px);
+  gap: 6px;
 }
 
 .export-code-btn {
@@ -830,15 +825,50 @@ body[data-active-tab="tabRecord"] #lockOverlayRecord.is-visible {
 }
 .export-code-btn:active:not(:disabled) { transform: translateY(0); }
 
-/* The format buttons of the Export Code card: small, two by two, icon beside
-   the name; off (no scenario chosen) they are dimmed. */
 .export-code-grid > .export-code-btn {
   flex-direction: row;
-  justify-content: center;
-  gap: 8px;
-  padding: 9px 10px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 6px 10px 6px 6px;
+  border: 1px solid var(--border);
+  text-align: left;
 }
-.export-code-grid > .export-code-btn .export-code-icon { font-size: 18px; }
+.export-code-grid > .export-code-btn::after {
+  content: "\203A";
+  margin-left: auto;
+  padding-left: 6px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--muted);
+  transition: transform 0.15s, color 0.15s;
+}
+.export-code-grid > .export-code-btn:hover:not(:disabled) {
+  transform: none;
+  border-color: var(--fmt);
+  background: color-mix(in srgb, var(--fmt) 7%, transparent);
+}
+.export-code-grid > .export-code-btn:hover:not(:disabled)::after { color: var(--fmt); transform: translateX(2px); }
+.export-code-grid > .export-code-btn:focus-visible { outline: 2px solid var(--fmt); outline-offset: 1px; }
+.export-code-grid > .export-code-btn .export-code-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 16px;
+  background: color-mix(in srgb, var(--fmt) 16%, transparent);
+}
+.export-code-grid > .export-code-btn .export-code-info { align-items: flex-start; min-width: 0; }
+.export-code-grid > .export-code-btn .export-code-desc {
+  max-width: 100%;
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .export-code-grid > .export-code-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -868,57 +898,12 @@ body[data-active-tab="tabRecord"] #lockOverlayRecord.is-visible {
   line-height: 1.2;
 }
 
-/* JS = amber, PY = blue, Playwright = red, Robot = green, Java = purple: the tinted role, in the format's colour. The tokens
-   already carry both themes, so there is no dark-mode copy of these. */
-.export-code-js {
-  border-color: color-mix(in srgb, var(--warning) 40%, transparent);
-  background: color-mix(in srgb, var(--warning) 8%, transparent);
-  color: var(--warning-text) !important;
-}
-.export-code-js:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--warning) 14%, transparent) !important;
-  border-color: var(--warning);
-}
-
-.export-code-py {
-  border-color: color-mix(in srgb, var(--primary) 40%, transparent);
-  background: color-mix(in srgb, var(--primary) 8%, transparent);
-  color: var(--primary) !important;
-}
-.export-code-py:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--primary) 14%, transparent) !important;
-  border-color: var(--primary);
-}
-
-.export-code-pw {
-  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
-  background: color-mix(in srgb, var(--danger) 8%, transparent);
-  color: var(--danger-dark) !important;
-}
-.export-code-pw:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 14%, transparent) !important;
-  border-color: var(--danger);
-}
-
-.export-code-rf {
-  border-color: color-mix(in srgb, var(--success) 40%, transparent);
-  background: color-mix(in srgb, var(--success) 8%, transparent);
-  color: var(--success-dark) !important;
-}
-.export-code-rf:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--success) 14%, transparent) !important;
-  border-color: var(--success);
-}
-
-.export-code-java {
-  border-color: color-mix(in srgb, var(--secondary) 40%, transparent);
-  background: color-mix(in srgb, var(--secondary) 8%, transparent);
-  color: var(--secondary-dark) !important;
-}
-.export-code-java:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--secondary) 14%, transparent) !important;
-  border-color: var(--secondary);
-}
+/* JS = amber, PY = blue, Playwright = red, Robot = green, Java = purple. The tokens carry both themes. */
+.export-code-js { --fmt: var(--warning); }
+.export-code-py { --fmt: var(--primary); }
+.export-code-pw { --fmt: var(--danger); }
+.export-code-rf { --fmt: var(--success); }
+.export-code-java { --fmt: var(--secondary); }
 
 /* === Export modal — top accent strip & lang chip === */
 #exportModal[data-format="js"] .export-bm-content {

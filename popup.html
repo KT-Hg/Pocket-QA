@@ -941,27 +941,27 @@
       <select id="exportCodeSelect" style="margin-bottom:10px;">
         <option value="">-- Select scenario --</option>
       </select>
-      <!-- Two by two, the description in the title (popup/export/code-card.js). -->
+      <!-- One per row; the full description is in the title (popup/export/code-card.js). -->
       <div class="export-code-grid">
         <button id="exportBookmarklet" class="export-code-btn export-code-js" data-desc="JS Bookmarklet: runs in the browser, from a bookmark">
           <span class="export-code-icon" aria-hidden="true">⚡</span>
-          <span class="export-code-name">JS Bookmarklet</span>
+          <span class="export-code-info"><span class="export-code-name">JS Bookmarklet</span><span class="export-code-desc">Runs from a bookmark</span></span>
         </button>
         <button id="exportSelenium" class="export-code-btn export-code-py" data-desc="Selenium Python: a script or a pytest test">
           <span class="export-code-icon" aria-hidden="true">🐍</span>
-          <span class="export-code-name">Selenium Python</span>
+          <span class="export-code-info"><span class="export-code-name">Selenium Python</span><span class="export-code-desc">Script or pytest test</span></span>
         </button>
         <button id="exportPlaywright" class="export-code-btn export-code-pw" data-desc="Playwright Test: a .spec.js for npx playwright test">
           <span class="export-code-icon" aria-hidden="true">🎭</span>
-          <span class="export-code-name">Playwright Test</span>
+          <span class="export-code-info"><span class="export-code-name">Playwright Test</span><span class="export-code-desc">A .spec.js test</span></span>
         </button>
         <button id="exportRobot" class="export-code-btn export-code-rf" data-desc="Robot Framework: a .robot test for robot, with SeleniumLibrary">
           <span class="export-code-icon" aria-hidden="true">🤖</span>
-          <span class="export-code-name">Robot Framework</span>
+          <span class="export-code-info"><span class="export-code-name">Robot Framework</span><span class="export-code-desc">A .robot test, SeleniumLibrary</span></span>
         </button>
         <button id="exportJava" class="export-code-btn export-code-java" data-desc="Selenium Java: a TestNG test class for mvn test">
           <span class="export-code-icon" aria-hidden="true">☕</span>
-          <span class="export-code-name">Selenium Java</span>
+          <span class="export-code-info"><span class="export-code-name">Selenium Java</span><span class="export-code-desc">A TestNG class for mvn test</span></span>
         </button>
       </div>
     </div>
