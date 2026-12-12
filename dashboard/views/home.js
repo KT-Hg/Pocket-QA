@@ -122,7 +122,7 @@ export function overview(r, { m, raw }) {
           <div class="meta legend"><span><i style="background:var(--ok-fill)"></i>Passed</span><span><i style="background:var(--bad-fill)"></i>Failed</span><span><i style="background:var(--warn-fill)"></i>Broken</span><span><i style="box-shadow:inset 0 0 0 2px var(--idle)"></i>Stopped</span></div></div>
         ${m.scenarios.length ? `<table class="health"><tbody>
           ${folderRows.filter(([, list]) => list.length).map(([name, list]) => `<tr class="folder"><td colspan="3">${esc(name)}</td></tr>${list.map((x) => `
-            <tr><td class="ellipsis"><a href="#/scenarios/${encodeURIComponent(x.id)}">${esc(x.name)}</a></td><td>${dots(x.hist)}</td><td>${vText(x)}</td></tr>`).join('')}`).join('')}
+            <tr><td class="ellipsis"><a href="#/scenarios/${encodeURIComponent(x.id)}" title="${esc(x.name)}">${esc(x.name)}</a></td><td>${dots(x.hist)}</td><td>${vText(x)}</td></tr>`).join('')}`).join('')}
         </tbody></table>` : '<div class="empty">No scenario yet.</div>'}
       </section>
       <div class="c4 stretch" style="display:grid;gap:16px;align-content:start">

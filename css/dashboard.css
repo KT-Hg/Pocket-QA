@@ -301,8 +301,11 @@ pre.code { margin: 0; padding: 14px 16px; background: var(--code-bg); color: var
 /* Suite health: scenarios × their last 20 runs (runHistory keeps 20 per scenario) */
 .health { width: 100%; border-collapse: collapse; }
 .health td { height: 34px; border-top: 1px solid var(--rule); padding: 0 8px; }
-.health td:first-child { padding-left: 0; width: 34%; }
-.health td:last-child { padding-right: 0; width: 26%; font-size: 13px; }
+/* The name takes what the dots and the verdict leave and is cut with …; the verdict stays on one line.
+   (A long name in a nowrap cell used to widen its column and squeeze "Never run" onto two lines.) */
+.health td:first-child { padding-left: 0; }
+.health td:first-child:not([colspan]) { width: 100%; max-width: 0; }
+.health td:nth-child(3) { padding: 0 0 0 16px; white-space: nowrap; font-size: 13px; }
 .health .dots { display: grid; grid-template-columns: repeat(20, 10px); gap: 4px; justify-content: start; }
 .health .dots i { width: 10px; height: 10px; border-radius: 2px; background: var(--rule); }
 .health .dots i.P { background: var(--ok-fill); } .health .dots i.F { background: var(--bad-fill); } .health .dots i.B { background: var(--warn-fill); }
@@ -729,8 +732,7 @@ fieldset.guard legend { padding: 0 6px; font-weight: 600; }
   .lastrun .shot { max-width: 260px; }
   .thumbs.strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .thumbs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .health td:first-child { width: auto; }
-  .health td:last-child { display: none; }
+  .health td:nth-child(3) { display: none; }
   .health .dots { grid-template-columns: repeat(20, 5px); gap: 2px; }
   .health .dots i { width: 5px; height: 5px; }
   .steps li { grid-template-columns: 24px minmax(0, 1fr); }
