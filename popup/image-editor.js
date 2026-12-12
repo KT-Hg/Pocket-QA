@@ -1,6 +1,6 @@
 import { showToast } from './utils.js';
 import { addRecent } from '../shared/recent-captures.js';
-import { openDashboard } from '../shared/open-dashboard.js';
+import { openImageEditor } from '../shared/open-dashboard.js';
 
 export function initImageEditor() {
   const openBtn   = document.getElementById('openImageEditor');
@@ -34,9 +34,9 @@ export function initImageEditor() {
     if (e.key === 'Escape' && isOpen()) { e.preventDefault(); closeModal(); }
   });
 
-  /* The image joins Recent captures and opens in the dashboard's editor, which
-   * edits a capture of that list. Keeping it is async, so two sources can fire
-   * before the first one resolves — two quick Ctrl+V presses used to open two
+  /* The image joins Recent captures and opens in the editor (the dashboard's, or a
+   * maximized window: Settings → Screenshot), which edits a capture of that list.
+   * Keeping it is async, so two sources can fire before the first one resolves — two quick Ctrl+V presses used to open two
    * editors. One per gesture; the flag is only cleared on failure, because
    * success closes this popup anyway. A pasted image is named as captures are. */
   let launching = false;
@@ -49,7 +49,7 @@ export function initImageEditor() {
       .then(id => {
         if (id == null) throw new Error('not kept');
         closeModal();
-        return openDashboard(`/editor?capture=${id}`);
+        return openImageEditor(id);
       })
       .then(() => window.close())
       .catch(() => {

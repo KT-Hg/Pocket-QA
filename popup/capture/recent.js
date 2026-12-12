@@ -13,7 +13,7 @@ import { listRecent, getRecent, removeRecent, clearRecent, blobToDataUrl } from 
 import { buildDateFolder } from '../../bg/screenshot/filename.js';
 import { showToast, showConfirm } from '../utils.js';
 import { openDiffWith } from './diff.js';
-import { openDashboard } from '../../shared/open-dashboard.js';
+import { openImageEditor } from '../../shared/open-dashboard.js';
 
 // Two rows of three until Show all.
 const SHOWN = 6;
@@ -121,7 +121,7 @@ function _openMenu(btn, shot) {
 async function _edit(id) {
   const shot = await getRecent(id);
   if (!shot) { showToast('That capture is no longer kept', 'error'); return; }
-  openDashboard(`/editor?capture=${id}`).then(() => window.close());
+  openImageEditor(id).then(() => window.close());
 }
 
 /** Download it again, the way the Settings say captures are saved. */

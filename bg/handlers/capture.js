@@ -57,6 +57,17 @@ export const captureHandlers = {
     return;
   },
 
+  /* ✂ Edit in a maximized window (shared/open-dashboard.js openImageEditor). Made here:
+   * the popup asking closes as the window takes the focus, and a popup window ignores
+   * `state` when created, so it is maximized once it is there. */
+  OPEN_EDITOR_WINDOW(request, sender, sendResponse) {
+    chrome.windows.create({ url: chrome.runtime.getURL(`editor.html?capture=${request.id}`), type: 'popup' }, (win) => {
+      if (chrome.runtime.lastError || !win?.id) { sendResponse({ ok: false }); return; }
+      chrome.windows.update(win.id, { state: 'maximized' }, () => { ignoreLastError(); sendResponse({ ok: true }); });
+    });
+    return true;
+  },
+
   SAVE_CROPPED(request, sender, sendResponse) {
     downloadDataUrl(request.dataUrl, request.downloadPath, request.saveAs).then((dl) => {
       if (dl.cancelled) { sendResponse({ cancelled: true }); return; }

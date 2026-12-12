@@ -156,6 +156,33 @@ export async function checkLinks(ctx) {
     await sleep(PAGE_SETTLE_MS);
     const view = await ctx.ext.evaluate(dashTabs);
     check(view.length === 1 && /^\/db\?s=s1&change=c9&at=\d+$/.test(view[0]), 'the Adminer panel’s View moves that tab to the session', view);
+
+    // ✂ Edit with Settings → Open ✂ Edit in → Maximized window: editor.html alone, not the dashboard.
+    const id = await ctx.ext.evaluate(`(async () => { const c = new OffscreenCanvas(40, 30); c.getContext('2d').fillRect(0, 0, 40, 30);
+      const { addRecent } = await import('./shared/recent-captures.js');
+      return addRecent({ blob: await c.convertToBlob({ type: 'image/png' }), kind: 'Opened', name: 'edit-window.png' }); })()`);
+    // From the popup, as its ✂ Edit and 🖼 Image Editor ask: the worker makes the window.
+    await ctx.ext.evaluate(`chrome.storage.sync.set({ editorOpenIn: 'window' })`);
+    const popup = await openPopup(ctx);
+    const radio = await popup.evaluate(`document.querySelector('input[name="editorOpenIn"]:checked')?.value`);
+    await popup.evaluate(`import('./shared/open-dashboard.js').then(({ openImageEditor }) => openImageEditor(${id}))`);
+    await popup.evaluate(`document.getElementById('editorOpenInDashboard').click(); document.getElementById('saveScreenshotSettings').click()`);
+    const saved = await waitFor(ctx.ext, `chrome.storage.sync.get('editorOpenIn').then((r) => r.editorOpenIn === 'dashboard')`);
+    check(radio === 'window' && saved, 'Settings → Open ✂ Edit in shows the stored choice; Save Settings stores a new one', { radio, saved });
+    await popup.close();
+    const ed = await ctx.browser.pageOpenedAt(ctx.extUrl(`editor.html?capture=${id}`), PAGE_SETTLE_MS);
+    try {
+      const shown = ed && await waitFor(ed, `document.getElementById('cvs')?.width > 0`);
+      const wins = `chrome.windows.getAll({ populate: true }).then((ws) => ws.filter((w) => w.tabs.some((t) => t.url.includes('editor.html?capture=${id}'))).map((w) => w.type + ' ' + w.state))`;
+      await waitFor(ctx.ext, `${wins}.then((w) => w[0] === 'popup maximized')`);
+      const win = await ctx.ext.evaluate(wins);
+      const dash = await ctx.ext.evaluate(dashTabs);
+      check(win.length === 1 && win[0] === 'popup maximized' && shown && dash.length === 1 && dash[0].startsWith('/db?s=s1'),
+        '✂ Edit set to Maximized window opens the editor in a maximized window, on the capture, and leaves the dashboard as it was', { win, shown, dash });
+    } finally {
+      await ed?.close();
+      await ctx.ext.evaluate(`chrome.storage.sync.remove('editorOpenIn')`);
+    }
   } finally {
     await ctx.ext.evaluate(`chrome.tabs.query({}).then((t) => chrome.tabs.remove(t.filter((x) => x.url.startsWith(${JSON.stringify(ctx.extUrl('dashboard.html'))})).map((x) => x.id)))`);
   }

@@ -1429,6 +1429,17 @@
       </label>
       <span class="helper-text" id="screenshotNameHint">Format: {prefix}_{YYYY-MM-DD_HH-MM-SS}.png</span>
 
+      <div class="step-label step-label-divider-top">Open ✂ Edit in</div>
+      <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer; padding:3px 0;">
+        <input type="radio" name="editorOpenIn" value="dashboard" id="editorOpenInDashboard" style="width:auto; margin:0; cursor:pointer;" />
+        Dashboard page (a browser tab)
+      </label>
+      <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer; padding:3px 0;">
+        <input type="radio" name="editorOpenIn" value="window" id="editorOpenInWindow" style="width:auto; margin:0; cursor:pointer;" />
+        Maximized window
+      </label>
+      <span class="helper-text">For ✂ Edit on a recent capture and 🖼 Image Editor. The window closes once the picture is saved; ✕ Cancel or Esc closes it without saving.</span>
+
       <div class="step-label step-label-divider-top">Countdown</div>
       <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer; padding:3px 0;">
         <input type="checkbox" id="screenshotCountdownEnabled" style="width:auto; margin:0; cursor:pointer;" />
