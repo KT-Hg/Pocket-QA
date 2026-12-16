@@ -15,8 +15,9 @@
  *   dash-links    an old link to a tool page (dbtest.html?session=…, apitest.html#case=…)
  *                 lands on its dashboard route, ?embed=1 stays put; the popup's buttons
  *                 and the Adminer panel's View open one dashboard tab, moved to the route
- *   dash-pill     the popup's dashboard button becomes a pill with the count of failing scenarios
- *                 when a run fails, and goes back when it passes, with the popup open
+ *   dash-pill     the popup's dashboard button becomes a pill "N Failed" when a run fails, with
+ *                 the popup open; pressing it marks them seen and the pill goes until a new
+ *                 failure, which brings it back counting only that one; passing clears it
  */
 
 import { sleep } from '../lib/cdp-browser.mjs';
@@ -194,16 +195,26 @@ export async function checkPill(ctx) {
   const shown = `(() => { const b = document.getElementById('openDashboard'); return b.classList.contains('failing') ? b.querySelector('.dash-n').textContent : ''; })()`;
   const lastRun = (status) => ctx.ext.evaluate(`chrome.storage.local.get('runHistory').then(({ runHistory = {} }) =>
     chrome.storage.local.set({ runHistory: { ...runHistory, ${JSON.stringify(id)}: [{ status: '${status}', startedAt: Date.now() }] } }))`);
+  let again;
   try {
     const before = await popup.evaluate(shown);
     const n = Number(before.match(/^\d+/)?.[0] || 0);
     await lastRun('failed');
-    check(await waitFor(popup, `${shown} === '${n + 1} failing'`), 'a run that fails turns the dashboard button into a pill with the count, in the open popup', { before });
-    await lastRun('passed');
-    check(await waitFor(popup, `${shown} === '${n ? `${n} failing` : ''}'`), 'passing again, the count drops; none failing, the icon alone', { before });
+    check(await waitFor(popup, `${shown} === '${n + 1} Failed'`), 'a run that fails turns the dashboard button into a pill with the count, in the open popup', { before });
     if (popup.errors().length) fail(`popup errors: ${popup.errors().join(' | ')}`);
+    await popup.evaluate(`document.getElementById('openDashboard').click()`);
+    check(await waitFor(ctx.ext, `chrome.storage.local.get('dashFailSeenAt').then((r) => r.dashFailSeenAt > 0)`), 'pressing the button marks the failures seen', {});
+    again = await openPopup(ctx);
+    check(await waitFor(again, `${shown} === ''`), 'once seen, the pill is gone: the icon alone', {});
+    await lastRun('failed');
+    check(await waitFor(again, `${shown} === '1 Failed'`), 'a new failure after that brings the pill back, counting only it', {});
+    await lastRun('passed');
+    check(await waitFor(again, `${shown} === ''`), 'passing again, the pill goes', {});
+    if (again.errors().length) fail(`popup errors: ${again.errors().join(' | ')}`);
   } finally {
-    await popup.close();
+    await popup.close().catch(() => { /* closed by its button */ });
+    await again?.close();
+    await ctx.ext.evaluate(`chrome.storage.local.remove('dashFailSeenAt').then(() => chrome.tabs.query({})).then((t) => chrome.tabs.remove(t.filter((x) => x.url.startsWith(${JSON.stringify(ctx.extUrl('dashboard.html'))})).map((x) => x.id)))`);
     await ctx.send({ type: 'DELETE_SCENARIO', scenarioId: id });
   }
 }

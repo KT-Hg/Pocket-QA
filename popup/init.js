@@ -73,25 +73,30 @@ function initPageButton(buttonId, route) {
   document.getElementById(buttonId)?.addEventListener('click', () => openDashboard(route).then(() => window.close()));
 }
 
+/** When the dashboard button was last pressed (ms): failures that ended before it have been seen. */
+const DASH_SEEN_KEY = 'dashFailSeenAt';
+
 /**
- * The dashboard button: an icon while no scenario fails; a pill with "N failing" while
- * some do, counted by the dashboard's own model so it matches the Overview.
+ * The dashboard button: an icon while no scenario fails; a pill with "N Failed" while
+ * some do, counted by the dashboard's own model so it matches the Overview. Pressing it
+ * clears the pill until a scenario fails again.
  */
 function initDashboardCount() {
   const btn = document.getElementById('openDashboard');
   if (!btn) return;
   const idle = btn.title;
-  const paint = ({ scenarios, [RUN_HISTORY_KEY]: runHistory }) => {
-    const n = buildModel({ scenarios, runHistory }).failing.length;
-    const what = `${n} scenario${n === 1 ? '' : 's'} failing or broken`;
+  const paint = ({ scenarios, [RUN_HISTORY_KEY]: runHistory, [DASH_SEEN_KEY]: seen = 0 }) => {
+    const n = buildModel({ scenarios, runHistory }).failing.filter((s) => s.lastRun.end > seen).length;
+    const what = `${n} scenario${n === 1 ? '' : 's'} failed or broken`;
     btn.classList.toggle('failing', n > 0);
-    btn.querySelector('.dash-n').textContent = n ? `${n} failing` : '';
+    btn.querySelector('.dash-n').textContent = n ? `${n} Failed` : '';
     btn.title = n ? `${what} — open the dashboard` : idle;
     btn.setAttribute('aria-label', n ? `Open the dashboard, ${what}` : 'Open the dashboard');
   };
-  const load = () => chrome.storage.local.get(['scenarios', RUN_HISTORY_KEY], paint);
+  const load = () => chrome.storage.local.get(['scenarios', RUN_HISTORY_KEY, DASH_SEEN_KEY], paint);
   load();
-  chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.scenarios || c[RUN_HISTORY_KEY])) load(); });
+  btn.addEventListener('click', () => chrome.storage.local.set({ [DASH_SEEN_KEY]: Date.now() }));
+  chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.scenarios || c[RUN_HISTORY_KEY] || c[DASH_SEEN_KEY])) load(); });
 }
 
 function initFullPages() {
