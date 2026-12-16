@@ -62,7 +62,7 @@ function loadScreenshotSettings() {
     if (numFS) numFS.value = fontSize;
   });
   chrome.storage.sync.get(['screenshotSaveMode', 'screenshotPrefix', 'screenshotTypeInName', 'segScrollSpeedV', 'segScrollSpeedH', 'editorOpenIn'], (res) => {
-    const editorRadio = document.getElementById(res.editorOpenIn === 'window' ? 'editorOpenInWindow' : 'editorOpenInDashboard');
+    const editorRadio = document.getElementById(res.editorOpenIn === 'dashboard' ? 'editorOpenInDashboard' : 'editorOpenInWindow');
     if (editorRadio) editorRadio.checked = true;
     const mode   = res.screenshotSaveMode || 'auto';
     const prefix = res.screenshotPrefix   || 'screenshot';
@@ -284,7 +284,7 @@ export function initSettings() {
   /* --- Save screenshot settings --- */
   document.getElementById('saveScreenshotSettings')?.addEventListener('click', () => {
     const mode   = document.querySelector('input[name="screenshotSaveMode"]:checked')?.value || 'auto';
-    const editorOpenIn = document.querySelector('input[name="editorOpenIn"]:checked')?.value || 'dashboard';
+    const editorOpenIn = document.querySelector('input[name="editorOpenIn"]:checked')?.value || 'window';
     const prefix = document.getElementById('screenshotPrefix')?.value?.trim() || 'screenshot';
     const typeInName = !!document.getElementById('screenshotTypeInName')?.checked;
     const speedV = Math.min(10, Math.max(0.1, parseFloat(document.getElementById('segScrollSpeedVNum')?.value) || 2));

@@ -48,7 +48,7 @@ export function settings(r, ctx) {
           <div class="field"><span>Save</span><div class="seg" role="group" aria-label="Save mode"><button type="button" aria-pressed="${S.screenshotSaveMode !== 'ask'}" data-save="auto">To Downloads</button><button type="button" aria-pressed="${S.screenshotSaveMode === 'ask'}" data-save="ask">Ask where</button></div></div>
           <label class="field"><span>File name prefix</span><input type="text" value="${esc(S.screenshotPrefix || 'screenshot')}" data-text="screenshotPrefix" data-area="sync"></label>
         </div>
-        <div class="field"><span>Open ✂ Edit in</span><div class="seg" role="group" aria-label="Open Edit in"><button type="button" aria-pressed="${S.editorOpenIn !== 'window'}" data-edit-in="dashboard">Dashboard page</button><button type="button" aria-pressed="${S.editorOpenIn === 'window'}" data-edit-in="window">Maximized window</button></div></div>
+        <div class="field"><span>Open ✂ Edit in</span><div class="seg" role="group" aria-label="Open Edit in"><button type="button" aria-pressed="${S.editorOpenIn === 'dashboard'}" data-edit-in="dashboard">Dashboard page</button><button type="button" aria-pressed="${S.editorOpenIn !== 'dashboard'}" data-edit-in="window">Maximized window</button></div></div>
         ${sw('screenshotTypeInName', 'sync', S.screenshotTypeInName, 'Capture type in the name', 'Adds _visible, _full, _element… after the prefix.')}
         ${sw('watermarkEnabled', 'local', raw.watermarkEnabled, 'Watermark', 'Writes the text below in the corner of every capture.')}
         <div class="two-col">

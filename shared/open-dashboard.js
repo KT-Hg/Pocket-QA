@@ -31,11 +31,11 @@ export function openDashboard(route = '/overview') {
 
 /**
  * ✂ Edit on a capture of Recent captures, where Settings → Screenshot → Open ✂ Edit in
- * says (storage.sync editorOpenIn): the dashboard's editor (absent or 'dashboard'), or
- * editor.html alone in a maximized window ('window'), which closes once saved.
+ * says (storage.sync editorOpenIn): editor.html alone in a maximized window (absent or
+ * 'window'), which closes once saved, or the dashboard's editor ('dashboard').
  */
 export async function openImageEditor(id) {
   const { editorOpenIn } = await chrome.storage.sync.get('editorOpenIn');
-  if (editorOpenIn !== 'window') return openDashboard(`/editor?capture=${id}`);
+  if (editorOpenIn === 'dashboard') return openDashboard(`/editor?capture=${id}`);
   await chrome.runtime.sendMessage({ type: 'OPEN_EDITOR_WINDOW', id });
 }
