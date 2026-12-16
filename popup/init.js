@@ -239,10 +239,21 @@ function initTabs() {
     return [...tabNav.querySelectorAll('.tab-btn')];
   }
 
+  // Every panel scrolls in the one body scroller, so without this the next tab
+  // opened at the previous tab's scroll offset. Each tab keeps its own.
+  const scrollByTab = {};
+
   function switchTab(tabId) {
+    const prev = document.body.dataset.activeTab;
+    if (prev) scrollByTab[prev] = document.body.scrollTop || window.scrollY || 0;
     getTabBtns().forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
     tabPanels.forEach(p => p.classList.toggle('active', p.id === tabId));
     document.body.dataset.activeTab = tabId;
+    if (prev !== tabId) {
+      const y = scrollByTab[tabId] || 0;
+      document.body.scrollTop = y;
+      window.scrollTo(0, y);
+    }
     chrome.storage.local.set({ lastTab: tabId });
     if (tabId === 'tabSettings') reloadSettings();
   }

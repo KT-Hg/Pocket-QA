@@ -63,6 +63,23 @@ export async function checkPreviewNoFlash(ctx) {
   await popup.close();
 }
 
+/** Every tab scrolls in the one body: each opens where it was left, a new one at the top. */
+export async function checkTabScroll(ctx) {
+  const popup = await openPopup(ctx);
+  const r = await popup.evaluate(`(async () => {
+    const y = () => document.body.scrollTop || window.scrollY;
+    const go = (t) => { document.querySelector('.tab-btn[data-tab="' + t + '"]').click(); return new Promise((res) => setTimeout(res, 50)); };
+    await go('tabRecord');
+    document.body.scrollTop = 300; window.scrollTo(0, 300);
+    const record = y();
+    await go('tabData'); const tools = y();
+    await go('tabRecord'); const back = y();
+    return { record, tools, back };
+  })()`);
+  check(r.record > 0 && r.tools === 0 && r.back === r.record, 'Tools opens at the top; Record & Play back where it was', r);
+  await closeQuietly(popup);
+}
+
 /** A dropdown's list as wide as its box (shared/ui/select-fit.js); a box its options size keeps the native list. */
 export async function checkSelectFit(ctx) {
   const { id } = await ctx.send({ type: 'CREATE_SCENARIO', name: 'e2e a scenario named far too long for the dropdown that lists it, so its option takes two lines' });
@@ -1338,6 +1355,7 @@ export const CHECKS = [
   ['new-case-default', 'A new case of a Switch that has cases: its Actions start after the block', checkNewCaseDefault],
   ['preview-no-flash', 'Disable / Enable an action without the list flashing', checkPreviewNoFlash],
   ['folder-filter', 'The Manage Scenarios folder filter, kept', checkFolderFilter],
+  ['tab-scroll', 'Each popup tab keeps its own scroll position', checkTabScroll],
   ['select-fit', 'A dropdown\'s list as wide as its box', checkSelectFit],
   ['switch-draft', 'Switch draft in the popup', checkSwitchDraft],
   ['edit-follows-list', 'An action open in the form while its list changes', checkEditFollowsList],
