@@ -18,7 +18,7 @@ import { writtenVarNames } from '../../shared/var-name.js';
 import { partSpan } from '../../shared/verdict.js';
 import { actionsEl, scenarioList } from '../dom.js';
 import { whenTabOn } from '../tab-activation.js';
-import { getReadVarNames, showConfirm, showToast } from '../utils.js';
+import { getReadVarNames, placeMenu, showConfirm, showToast } from '../utils.js';
 
 let _anchor = null; // the row number clicked first: Shift+click another plays the steps between
 let _menu = null;
@@ -149,10 +149,7 @@ function _openMenu(li, indexEl) {
   );
   menu.opener = indexEl;
   document.body.append(menu);
-  const r = indexEl.getBoundingClientRect();
-  const left = Math.min(r.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - menu.offsetWidth - 8);
-  menu.style.left = `${Math.max(8, left)}px`;
-  menu.style.top = `${r.bottom + window.scrollY + 4}px`;
+  placeMenu(menu, indexEl);
   menu.addEventListener('keydown', (e) => {
     const items = [...menu.querySelectorAll('button')];
     const at = items.indexOf(document.activeElement);

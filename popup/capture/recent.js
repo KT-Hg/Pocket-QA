@@ -11,7 +11,7 @@
 
 import { listRecent, getRecent, removeRecent, clearRecent, blobToDataUrl } from '../../shared/recent-captures.js';
 import { buildDateFolder } from '../../bg/screenshot/filename.js';
-import { showToast, showConfirm } from '../utils.js';
+import { showToast, showConfirm, placeMenu } from '../utils.js';
 import { openDiffWith } from './diff.js';
 import { openImageEditor } from '../../shared/open-dashboard.js';
 
@@ -88,25 +88,27 @@ function _openMenu(btn, shot) {
   head.className = 'pr-hint';
   head.textContent = `${label(shot)} · ${shot.w}×${shot.h}`;
   menu.append(head);
-  const item = (text, fn) => {
+  const item = (icon, text, fn) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.setAttribute('role', 'menuitem');
-    b.textContent = text;
+    // Icons differ in width: each sits in a column of its own so the words line up.
+    const ic = document.createElement('span');
+    ic.className = 'pr-ic';
+    ic.setAttribute('aria-hidden', 'true');
+    ic.textContent = icon;
+    b.append(ic, text);
     b.addEventListener('click', () => { _closeMenu(); fn(); });
     menu.append(b);
   };
   const id = shot.id;
-  item('📋 Copy', () => copyRecentToClipboard(id).then(() => showToast('Copied to clipboard', 'success'), (e) => showToast(`Not copied: ${e.message}`, 'error')));
-  item('✂ Edit', () => _edit(id));
-  item('⬇ Save again', () => _saveAgain(id));
-  item('🔍 Compare with…', () => { _comparing = id; render(); });
-  item('🗑 Remove', () => removeRecent(id).then(render));
+  item('📋', 'Copy', () => copyRecentToClipboard(id).then(() => showToast('Copied to clipboard', 'success'), (e) => showToast(`Not copied: ${e.message}`, 'error')));
+  item('✂', 'Edit', () => _edit(id));
+  item('⬇', 'Save again', () => _saveAgain(id));
+  item('🔍', 'Compare with…', () => { _comparing = id; render(); });
+  item('🗑', 'Remove', () => removeRecent(id).then(render));
   document.body.append(menu);
-  const r = btn.getBoundingClientRect();
-  const left = Math.min(r.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - menu.offsetWidth - 8);
-  menu.style.left = `${Math.max(8, left)}px`;
-  menu.style.top = `${r.bottom + window.scrollY + 4}px`;
+  placeMenu(menu, btn);
   menu.addEventListener('keydown', (e) => {
     const items = [...menu.querySelectorAll('button')];
     const at = items.indexOf(document.activeElement);

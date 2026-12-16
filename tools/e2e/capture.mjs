@@ -8,8 +8,9 @@
  *                 size (the page copies them: no popup is open), and in Recent captures,
  *                 the Full one leaving the page scrolled where it was,
  *                 newest first; a result the popup copies (copyBy) reaches the clipboard too
- *   recent        the Capture tab lists them; 📋 Copy from the strip puts that capture on
- *                 the clipboard; 🗑 Remove drops one
+ *   recent        the Capture tab lists them; scrolled to the bottom, a capture's menu opens
+ *                 in view; 📋 Copy from the strip puts that capture on the clipboard;
+ *                 🗑 Remove drops one
  *   image-diff    Compare with… on two Recent captures of two sizes opens Image Diff on
  *                 them: it says the sizes differ and compares the shared part; ↔ Drag moves
  *                 its line with →; a box left out lowers the count and is remembered for
@@ -88,9 +89,9 @@ export async function checkCaptureCopy(ctx) {
   }
 }
 
-/** The popup on its Capture tab, focused so it may write the clipboard. */
-async function captureTab(ctx) {
-  const popup = await openPopup(ctx);
+/** The popup on its Capture tab, focused so it may write the clipboard; `size` other than POPUP_VIEWPORT. */
+async function captureTab(ctx, size) {
+  const popup = await openPopup(ctx, size);
   await popup.send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await popup.evaluate(`document.querySelector('.tab-btn[data-tab="tabCapture"]').click()`);
   await sleep(POPUP_SETTLE_MS);
@@ -103,14 +104,24 @@ const shot = (popup, i) => popup.evaluate(`document.querySelectorAll('#recentGri
 export async function checkRecent(ctx) {
   const { recent } = await twoCaptures(ctx);
   await ctx.web.evaluate(`navigator.clipboard.writeText('other')`);
-  const popup = await captureTab(ctx);
+  // 600 high, the tallest a real popup gets: the Capture tab scrolls, and its last row has no room for a menu under it.
+  const popup = await captureTab(ctx, { width: 480, height: 600 });
   try {
     const strip = await popup.evaluate(`({ shown: !document.getElementById('recentCaptures').hidden,
       captions: [...document.querySelectorAll('#recentGrid .recent-shot span')].map((s) => s.textContent.split(' · ')[0]),
       stats: document.getElementById('recentStats').textContent })`);
     check(strip.shown && strip.captions.join() === 'Full,Page' && /^2 · /.test(strip.stats), 'the Capture tab lists the captures, newest first', strip);
+    await popup.evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
     await shot(popup, 1);
     await sleep(SETTLE_MS);
+    const placed = await popup.evaluate(`(() => {
+      const m = document.querySelector('.recent-menu').getBoundingClientRect(), s = document.querySelectorAll('#recentGrid .recent-shot')[1].getBoundingClientRect();
+      return { top: Math.round(m.top), bottom: Math.round(m.bottom), vh: document.documentElement.clientHeight, over: m.bottom <= s.top };
+    })()`);
+    check(placed.top >= 0 && placed.bottom <= placed.vh, 'scrolled to the bottom, a capture\'s menu opens in view (over it, with no room under it), no second scroll', placed);
+    const starts = await popup.evaluate(`[...document.querySelectorAll('.recent-menu button')].map((b) => {
+      const r = document.createRange(); r.selectNodeContents(b.lastChild); return Math.round(r.getBoundingClientRect().left); })`);
+    check(starts.length === 5 && new Set(starts).size === 1, 'the menu\'s words line up, whatever the width of their icons', starts);
     await menuItem(popup, 'Copy');
     await sleep(POPUP_SETTLE_MS);
     check((await clipboardImage(ctx)) === `image/png ${recent[1].w}x${recent[1].h}`, '📋 Copy puts that capture on the clipboard', await clipboardImage(ctx));

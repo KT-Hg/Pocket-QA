@@ -714,6 +714,7 @@
   background: transparent; color: var(--text); border: none; border-radius: 6px; box-shadow: none;
 }
 .pr-menu button:hover, .pr-menu button:focus-visible { background: var(--secondary-bg); outline: none; }
+.pr-menu .pr-ic { display: inline-block; width: 1.5em; margin-right: 4px; text-align: center; }
 .pr-menu .pr-hint { padding: 4px 8px 2px; font-size: 11px; color: var(--muted); }
 .pr-menu .pr-sep { height: 1px; margin: 3px 4px; background: var(--border); }
 /* ⏸ A run pauses before this step: a red dot by its number, over the drag grip (the row still drags). */
