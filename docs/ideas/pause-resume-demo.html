@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Demo — ⏸ Pause / ▶ Go on trên run panel</title>
+<style>
+  body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f4f4f7; color: #1e1e2e; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 24px 120px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #666; margin: 0 0 20px; }
+  .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
+  .bar button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #ccc; background: #fff; cursor: pointer; }
+  .page { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 16px 20px; }
+  .page h2 { font-size: 15px; margin: 0 0 10px; }
+  ol { margin: 0; padding-left: 22px; }
+  li { padding: 3px 0; color: #999; }
+  li.done { color: #1e1e2e; }
+  li.done::marker { content: "✓  "; color: #22c55e; }
+  li.now { color: #1e1e2e; font-weight: 600; }
+  li.now::marker { content: "▶  "; color: #22c55e; }
+  li.halt::marker { content: "⏸  "; color: #f59e0b; }
+  #log { margin-top: 16px; font: 12px/1.6 ui-monospace, Consolas, monospace; color: #555; background: #fafafa; border: 1px solid #eee; border-radius: 8px; padding: 8px 12px; height: 120px; overflow: auto; white-space: pre; }
+  .notes { margin-top: 24px; background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 12px 20px; }
+  .notes h2 { font-size: 15px; margin: 8px 0; }
+  code { background: #eef; padding: 1px 4px; border-radius: 4px; font-size: 12px; }
+
+  /* ── The run panel: copied from content.js (_extOverlay 'pill' + _BOTTOM_PILL + _EXT_THEMES) ── */
+  #pill {
+    position: fixed; right: 12px; bottom: 12px; box-sizing: border-box; width: 420px; max-width: calc(100vw - 24px);
+    display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-radius: 10px; border: 1px solid;
+    overflow: hidden; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --bg: #1e1e2e; --text: #cdd6f4; --border: rgba(255,255,255,0.22); --btnBg: rgba(255,255,255,0.12); --btnBorder: rgba(255,255,255,0.18);
+    --shadow: 0 0 0 1px rgba(255,255,255,0.22), 0 4px 24px rgba(0,0,0,0.55);
+    background: var(--bg); color: var(--text); border-color: var(--border); box-shadow: var(--shadow);
+  }
+  #pill.light {
+    --bg: #ffffff; --text: #1e1e2e; --border: rgba(0,0,0,0.14); --btnBg: rgba(0,0,0,0.06); --btnBorder: rgba(0,0,0,0.18);
+    --shadow: 0 0 0 1px rgba(0,0,0,0.10), 0 4px 24px rgba(0,0,0,0.18);
+  }
+  #pill[hidden] { display: none; }
+  #lead { font-size: 12px; line-height: 1; }
+  #head { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #steps { font-size: 12px; flex: 0 0 auto; white-space: nowrap; font-variant-numeric: tabular-nums; opacity: 0.75; }
+  #pill button {
+    font-family: inherit; font-size: 12px; line-height: 1.4; padding: 5px 10px; border-radius: 6px; text-align: center; cursor: pointer; white-space: nowrap;
+    background: var(--btnBg); color: var(--text); border: 1px solid var(--btnBorder);
+  }
+  #pill button.accent { background: #4f46e5; border-color: #4f46e5; color: #fff; font-weight: 600; }
+  #pill button.danger { background: #ef4444; border-color: #ef4444; color: #fff; font-weight: 600; }
+  #pill button:disabled { opacity: 0.55; cursor: default; }
+  #pill button.new { outline: 2px dashed #f59e0b; outline-offset: 2px; } /* only in this demo: marks the new button */
+  #track { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(127,127,127,0.25); }
+  #fill { display: block; height: 100%; width: 0; transition: width 0.3s ease; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Demo: nút ⏸ Pause trên thanh playback</h1>
+  <p class="sub">Run panel góc dưới phải giống bản thật (content.js). Nút mới có viền cam đứt — chỉ để đánh dấu trong demo.</p>
+
+  <div class="bar">
+    <button id="restart">↻ Chạy lại</button>
+    <button id="theme">Đổi theme panel</button>
+    <label><input type="checkbox" id="mark" checked> Đánh dấu nút mới</label>
+  </div>
+
+  <div class="page">
+    <h2>Scenario “Checkout flow” — 8 bước</h2>
+    <ol id="list"></ol>
+    <div id="log"></div>
+  </div>
+
+  <div class="notes">
+    <h2>Cách hoạt động</h2>
+    <ul>
+      <li><b>⏸ Pause</b> khi đang chạy: bước hiện tại chạy xong rồi mới dừng (không cắt ngang giữa một click/wait). Trong lúc chờ hiện <i>“pausing…”</i>.</li>
+      <li>Khi đã dừng: dùng lại đúng các nút đang có khi gặp breakpoint — <b>▶ Go on</b> (tiếp tục), <b>⤼ Step</b> (chạy 1 bước rồi dừng), <b>■ Stop</b>.</li>
+      <li>Thử bấm Pause ở bước 5 (“Wait 3s”) để thấy trạng thái “pausing…”.</li>
+    </ul>
+    <h2>Nếu làm thật (ước lượng ~15 dòng)</h2>
+    <ul>
+      <li><code>content.js</code>: thêm nút <code>{ key: 'pause', label: '⏸ Pause' }</code> gửi <code>RUN_PAUSE</code>; hiện khi đang chạy và chưa <code>halt</code>.</li>
+      <li><code>bg/playback/breakpoints.js</code>: <code>pauseNext()</code> đặt <code>_stepping = state.playback</code> — <code>pauseBefore()</code> sẵn có sẽ dừng ở bước kế tiếp, y như sau một ⤼ Step.</li>
+      <li><code>bg/handlers/playback.js</code> + <code>bg/router.js</code>: thêm handler <code>RUN_PAUSE</code> cạnh <code>RUN_GO_ON</code>/<code>RUN_STEP</code>.</li>
+      <li>Giới hạn: chỉ run bấm tay (Play, Resume, một đoạn) mới dừng được (<code>pause: true</code>). CSV / Sequence hiện không gọi <code>pauseBefore</code> → nên ẩn nút Pause ở đó, hoặc mở rộng sau.</li>
+    </ul>
+  </div>
+</main>
+
+<div id="pill" hidden>
+  <span id="lead">▶</span>
+  <span id="head">Checkout flow</span>
+  <span id="steps"></span>
+  <button id="pause" class="new" title="Pause after this step">⏸ Pause</button>
+  <button id="go" class="accent" title="Play on to the next pause">▶ Go on</button>
+  <button id="step" title="Play this step, then wait again">⤼ Step</button>
+  <button id="stop" class="danger">■ Stop</button>
+  <span id="track"><span id="fill"></span></span>
+</div>
+
+<script>
+const STEPS = [
+  ['Navigate to /cart', 700], ['Click “Checkout”', 600], ['Type email', 800], ['Type card number', 900],
+  ['Wait 3s', 3000], ['Select shipping “Express”', 700], ['Click “Place order”', 600], ['Assert “Thank you” is shown', 800],
+];
+const GREEN = '#22c55e', AMBER = '#f59e0b';
+const $ = (id) => document.getElementById(id);
+let run; // { i, pauseAsked, halted, stepping, stopped, timer, answer }
+
+function log(msg) { $('log').textContent += `${new Date().toLocaleTimeString()}  ${msg}\n`; $('log').scrollTop = 1e9; }
+
+function paint() {
+  $('list').innerHTML = STEPS.map(([name], k) => {
+    const cls = k < run.i ? 'done' : k === run.i && !run.stopped ? (run.halted ? 'now halt' : 'now') : '';
+    return `<li class="${cls}">${name}</li>`;
+  }).join('');
+  const pill = $('pill');
+  pill.hidden = run.stopped;
+  if (run.stopped) return;
+  const paused = run.halted || run.pauseAsked;
+  $('lead').textContent = paused ? '⏸' : '▶';
+  $('lead').style.color = $('fill').style.background = paused ? AMBER : GREEN;
+  $('steps').textContent = run.halted ? `paused before #${run.i + 1}` : run.pauseAsked ? 'pausing…' : `step ${run.i + 1}/${STEPS.length}`;
+  $('fill').style.width = `${Math.round(run.i / STEPS.length * 100)}%`;
+  $('pause').style.display = run.halted ? 'none' : '';
+  $('pause').disabled = run.pauseAsked;
+  $('pause').textContent = run.pauseAsked ? '⏸ Pausing…' : '⏸ Pause';
+  $('go').style.display = $('step').style.display = run.halted ? '' : 'none';
+  pill.title = `Checkout flow — ${$('steps').textContent}`;
+}
+
+// The loop, as playActionsOnTab: before each step pauseBefore() may wait; then the step plays.
+async function play() {
+  const me = run;
+  for (; me.i < STEPS.length; me.i++) {
+    if (me.pauseAsked || me.stepping) {
+      me.pauseAsked = me.stepping = false;
+      me.halted = true; paint(); log(`⏸ paused before #${me.i + 1}`);
+      const choice = await new Promise((r) => (me.answer = r));
+      me.halted = false;
+      if (choice === 'stop') return;
+      if (choice === 'step') me.stepping = true;
+      log(choice === 'step' ? '⤼ step' : '▶ go on');
+    }
+    paint();
+    await new Promise((r) => (me.timer = setTimeout(r, STEPS[me.i][1])));
+    if (me.stopped) return;
+    log(`✓ #${me.i + 1} ${STEPS[me.i][0]}`);
+  }
+  me.stopped = true; paint(); log('✅ run finished — panel goes away');
+}
+
+function start() {
+  if (run) { run.stopped = true; clearTimeout(run.timer); run.answer?.('stop'); }
+  run = { i: 0 };
+  $('log').textContent = '';
+  log('▶ Play “Checkout flow”');
+  play();
+}
+
+$('pause').onclick = () => { run.pauseAsked = true; paint(); log('⏸ pause asked — finishing this step'); };
+$('go').onclick = () => run.answer?.('go');
+$('step').onclick = () => run.answer?.('step');
+$('stop').onclick = () => { run.stopped = true; clearTimeout(run.timer); run.answer?.('stop'); paint(); log('■ stopped'); };
+$('restart').onclick = start;
+$('theme').onclick = () => $('pill').classList.toggle('light');
+$('mark').onchange = (e) => $('pause').classList.toggle('new', e.target.checked);
+start();
+</script>
+</body>
+</html>
