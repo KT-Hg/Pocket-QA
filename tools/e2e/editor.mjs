@@ -63,6 +63,45 @@ export async function checkPreviewNoFlash(ctx) {
   await popup.close();
 }
 
+/** A dropdown's list as wide as its box (shared/ui/select-fit.js); a box its options size keeps the native list. */
+export async function checkSelectFit(ctx) {
+  const { id } = await ctx.send({ type: 'CREATE_SCENARIO', name: 'e2e a scenario named far too long for the dropdown that lists it, so its option takes two lines' });
+  const popup = await openPopup(ctx);
+  try {
+    await popup.evaluate(`(() => { const s = document.createElement('select'); s.id = 'e2eAutoSelect'; s.style.cssText = 'width:auto;position:fixed;left:8px;bottom:8px';
+      s.append(new Option('is'), new Option('does not exist')); document.body.append(s); })()`);
+    await showScenario(popup, id);
+    const press = async (sel) => {
+      const r = await popup.evaluate(`(() => { const b = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: b.left + 20, y: b.top + b.height / 2 }; })()`);
+      for (const type of ['mousePressed', 'mouseReleased']) await popup.send('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', clickCount: 1 });
+      await sleep(SETTLE_MS);
+    };
+    const box = (sel) => popup.evaluate(`(() => { const b = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [Math.round(b.width), Math.round(b.height)].join('x'); })()`);
+    if (!(await popup.evaluate(`CSS.supports('appearance', 'base-select')`))) return fail('this browser has no appearance: base-select (Chrome 135+)');
+
+    const before = await box('#scenarioList');
+    await press('#scenarioList');
+    const list = await popup.evaluate(`(() => {
+      const s = document.getElementById('scenarioList'), b = s.getBoundingClientRect();
+      const o = [...s.options].find((x) => x.value === ${JSON.stringify(id)}).getBoundingClientRect(), one = s.options[0].getBoundingClientRect();
+      return { fit: s.dataset.fit, open: s.matches(':open'), inBox: o.left >= b.left && o.right <= b.right, wraps: o.height > one.height * 1.5 };
+    })()`);
+    await popup.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await sleep(SETTLE_MS);
+    const after = await box('#scenarioList');
+    check(list.fit === 'box' && list.open && list.inBox && list.wraps && before === after,
+      'a full-width dropdown: its list as wide as the box, a long option on two lines, the box as it was', { ...list, before, after });
+
+    const autoBefore = await box('#e2eAutoSelect');
+    await press('#e2eAutoSelect');
+    await popup.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    const auto = { fit: await popup.evaluate(`document.getElementById('e2eAutoSelect').dataset.fit`), before: autoBefore, after: await box('#e2eAutoSelect') };
+    check(auto.fit === 'options' && auto.before === auto.after, 'a dropdown as wide as its options keeps the native list and its width', auto);
+  } finally {
+    await closeQuietly(popup);
+  }
+}
+
 export async function checkFolderFilter(ctx) {
   const { id: folder } = await ctx.send({ type: 'CREATE_FOLDER', name: 'e2e kept folder' });
   const { id: inside } = await ctx.send({ type: 'CREATE_SCENARIO', name: 'e2e in the folder', folderId: folder });
@@ -1299,6 +1338,7 @@ export const CHECKS = [
   ['new-case-default', 'A new case of a Switch that has cases: its Actions start after the block', checkNewCaseDefault],
   ['preview-no-flash', 'Disable / Enable an action without the list flashing', checkPreviewNoFlash],
   ['folder-filter', 'The Manage Scenarios folder filter, kept', checkFolderFilter],
+  ['select-fit', 'A dropdown\'s list as wide as its box', checkSelectFit],
   ['switch-draft', 'Switch draft in the popup', checkSwitchDraft],
   ['edit-follows-list', 'An action open in the form while its list changes', checkEditFollowsList],
   ['numbers-by-position', 'Every action numbered by its position, in a Switch block too', checkNumbersByPosition],

@@ -28,6 +28,7 @@ import * as store from './store.js';
 import { $, $$, esc, icon, parse, toast } from './ui.js';
 import { plural } from './format.js';
 import { VIEWS } from './views/index.js';
+import '../shared/ui/select-fit.js';
 
 const ctx = { m: null, raw: null, refresh: () => refresh() };
 

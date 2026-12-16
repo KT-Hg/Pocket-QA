@@ -23,6 +23,7 @@ test('a file of one area runs its suites, in suite order', () => {
   assert.deepEqual(run('bg/cdp/run-session.js'), ['locate', 'run', 'capture']);
   assert.deepEqual(run('popup/run/play-range.js'), ['run', 'record']);
   assert.deepEqual(run('popup/export/switch-tab-code.js'), ['export', 'export-run']);
+  assert.deepEqual(run('shared/ui/select-fit.js', 'css/select-fit.css'), ['run', 'editor', 'vars', 'record', 'export', 'csv', 'api', 'pages', 'capture', 'dashboard']);
 });
 
 test('a suite file runs itself; the runner and harness run everything', () => {

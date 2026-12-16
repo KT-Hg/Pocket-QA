@@ -12,6 +12,7 @@
 
 import { THEME_KEY } from '../shared/storage-keys.js';
 import '../shared/ui/calm-focus.js';
+import '../shared/ui/select-fit.js';
 import { initRail } from '../shared/ui/rail.js';
 import { STATE_KEY, emptyState, findFolder, moveCases, normalizeState, select } from './model.js';
 import { el, toast } from './ui/dom.js';

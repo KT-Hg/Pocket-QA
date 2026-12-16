@@ -14,6 +14,7 @@ import { initExportRobot } from '../export-robot.js';
 import { initExportJava } from '../export-java.js';
 import { initExportCodeCard, renderExportCodeSelect } from './code-card.js';
 import { THEME_KEY } from '../../shared/storage-keys.js';
+import '../../shared/ui/select-fit.js';
 
 const BUTTON = { js: 'exportBookmarklet', py: 'exportSelenium', pw: 'exportPlaywright', rf: 'exportRobot', java: 'exportJava' };
 

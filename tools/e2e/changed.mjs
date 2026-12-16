@@ -32,6 +32,8 @@ const RULES = [
     'shared/open-dashboard.js', 'bg/handlers/dbtools.js'], ['dashboard']],
   // The tool pages' rail: their redirect to the dashboard and the embedded look.
   [['shared/ui/rail.js', 'css/tool-base.css'], ['api', 'pages', 'dashboard']],
+  // The dropdowns' list as wide as their box: every page with a <select>, the image editor's in capture.
+  [['shared/ui/select-fit.js', 'css/select-fit.css'], [...POPUP, 'api', 'pages', 'capture', 'dashboard']],
   [['apicases/', 'apitest.html', 'css/apicases.css', 'shared/api-request.js', 'shared/api-response.js'], ['api', 'dashboard']],
   [['sqlcases/', 'sqltest.html', 'css/sqlcases.css'], ['pages']],
   [['content-highlight.js', 'popup/highlight.js', 'bg/handlers/highlight.js', 'shared/highlight-store.js',

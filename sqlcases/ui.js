@@ -41,6 +41,7 @@ import { toast } from './ui/toast.js';
 import { saveValues } from './ui/values-panel.js';
 import * as valuebook from './valuebook.js';
 import '../shared/ui/calm-focus.js';
+import '../shared/ui/select-fit.js';
 
 // The query is analysed once typing pauses this long.
 const TYPING_DEBOUNCE_MS = 500;

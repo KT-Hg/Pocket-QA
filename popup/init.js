@@ -28,6 +28,7 @@ import { initHighlight } from './highlight.js';
 import { TABLE_COPIES } from '../dbtools/features.js';
 import { initUpdateBanner } from './update-banner.js';
 import '../shared/ui/calm-focus.js';
+import '../shared/ui/select-fit.js';
 
 /**
  * Keep a spacer div below the sticky header the same height as the header.
