@@ -61,14 +61,15 @@ The dashboard button at the right of the popup's status bar opens the dashboard,
 extension, so it reads the popup's own storage and the Recent captures, and changes them through the service worker as
 the popup does. What needs a wide screen lives there; the popup keeps the quick actions. There is one dashboard tab: a
 button that opens it again brings that tab forward on the page it names. While scenarios are failing or broken, the
-dashboard button becomes a red pill with their count ("2 Failed"), the same count as the Overview; pressing it clears the
-pill until a scenario fails again.
+dashboard button becomes a red pill with their count ("2 Failed"), the same count as the Overview and the sidebar's Runs;
+pressing it clears the pill until a scenario fails again. A scenario fails by its last run that was neither stopped nor
+a CSV run, as the [Run history](#run-history) reads it: a CSV run's failed rows show in Runs, never as a failing scenario.
 
 | Page | Route | What it shows |
 |---|---|---|
 | Overview | `#/overview` | The last run (the step it stopped at, a likely cause: a DB session never rolled back, an API request that failed), runs and pass rate over 7 days, every scenario's last 20 runs, today's schedules, recent captures and highlights |
-| Scenarios | `#/scenarios`, `#/scenarios/<id>` | Scenarios by folder; one scenario's actions, runs, Run as, schedules and folder. Play and Record ask which open tab to use, the web tab used last first. Import, export, rename, duplicate, move, delete |
-| Runs | `#/runs` | Every scenario's runs, by how they started (Play, schedule, sequence, CSV, resume); CSV export |
+| Scenarios | `#/scenarios`, `#/scenarios/<id>` | Scenarios by folder; one scenario's actions, Run as, schedules and folder, and its Run history: its last 20 runs as dots (hover tells a run), the last 5 with what went wrong, a CSV run's rows and ✎ when the steps were edited before it; a dot or a run opens it on Runs. Play and Record ask which open tab to use, the web tab used last first. Import, export, rename, duplicate, move, delete |
+| Runs | `#/runs?scenario=<id>&run=<id>` | Every scenario's runs, by verdict, folder, scenario, how they started (Play, schedule, sequence, CSV, resume) and a search of the scenario or the failure. A run's verdict opens it under its row: its checks, a CSV run's rows, the failing step and why, Play again; CSV export of what is shown |
 | Schedules | `#/schedules` | Today's runs on a line, the schedules (on / off, add, edit, delete), the last CSV run row by row |
 | Captures | `#/captures` | Recent captures: copy, save again, edit, compare, remove; open an image, capture a tab |
 | Image editor · Image diff | `#/editor?capture=<id>` · `#/diff?a=<id>&b=<id>` | The editor (`editor.html` in a frame) on a capture; two captures compared (pink, drag, blink, side by side) |

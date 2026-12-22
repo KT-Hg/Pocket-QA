@@ -203,6 +203,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); widt
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
 .toolbar .grow { flex: 1; }
 .toolbar input[type="search"] { width: 280px; height: 32px; }
+/* A label and its select wrap to the next line together. */
+.toolbar .filter { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.toolbar .filter select { min-width: 0; }
 
 /* ── Cards, the 12-column grid ─────────────────────────────────────────────────────────── */
 .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: start; }
@@ -277,6 +280,21 @@ td.two { padding-top: 6px; padding-bottom: 6px; }
 .row .what .sub { display: block; font-size: 12px; color: var(--muted); }
 .row.P { border-left-color: var(--ok-fill); } .row.F { border-left-color: var(--bad-fill); } .row.B { border-left-color: var(--warn-fill); }
 .row.off { opacity: .72; }
+a.row { color: var(--text); }
+a.row:hover { text-decoration: none; }
+a.row .what { min-width: 0; }
+.row .what .why { display: block; font-size: 12px; margin-top: 2px; }
+
+/* Runs: the verdict opens the run under its row */
+.pill-btn { all: unset; display: inline-flex; border-radius: 999px; cursor: pointer; }
+.pill-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+tbody tr.run-more-row td { height: auto; border-top: 0; padding: 2px 0 12px; }
+.run-more { display: grid; gap: 12px; padding: 12px 14px; border-radius: 8px; background: var(--raised); border-left: 4px solid var(--active); }
+.run-more dl { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; }
+.run-more dt { font-size: 12px; color: var(--muted); }
+.run-more dd { margin: 0; font-size: 13px; font-weight: 600; }
+.run-more .err { margin: 0; padding: 10px 12px; border-radius: 6px; background: var(--surface); font-size: 14px; }
+.run-more .acts-row { margin: 0; }
 
 /* Code */
 pre.code { margin: 0; padding: 14px 16px; background: var(--code-bg); color: var(--code-text); border-radius: 8px; font: 13px/1.6 var(--mono); overflow: auto; tab-size: 2; }
@@ -307,9 +325,10 @@ pre.code { margin: 0; padding: 14px 16px; background: var(--code-bg); color: var
 .health td:first-child:not([colspan]) { width: 100%; max-width: 0; }
 .health td:nth-child(3) { padding: 0 0 0 16px; white-space: nowrap; font-size: 13px; }
 .health .dots { display: grid; grid-template-columns: repeat(20, 10px); gap: 4px; justify-content: start; }
-.health .dots i { width: 10px; height: 10px; border-radius: 2px; background: var(--rule); }
-.health .dots i.P { background: var(--ok-fill); } .health .dots i.F { background: var(--bad-fill); } .health .dots i.B { background: var(--warn-fill); }
-.health .dots i.S { background: transparent; box-shadow: inset 0 0 0 2px var(--idle); }
+.health .dots > * { width: 10px; height: 10px; border-radius: 2px; background: var(--rule); }
+.health .dots > .P { background: var(--ok-fill); } .health .dots > .F { background: var(--bad-fill); } .health .dots > .B { background: var(--warn-fill); }
+.health .dots > .S { background: transparent; box-shadow: inset 0 0 0 2px var(--idle); }
+.health .dots a:hover, .health .dots a:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .health .folder td { height: 30px; font-size: 12px; color: var(--muted); border-top: 0; padding-top: 8px; }
 .health a { color: var(--text); }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
@@ -734,7 +753,7 @@ fieldset.guard legend { padding: 0 6px; font-weight: 600; }
   .thumbs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .health td:nth-child(3) { display: none; }
   .health .dots { grid-template-columns: repeat(20, 5px); gap: 2px; }
-  .health .dots i { width: 5px; height: 5px; }
+  .health .dots > * { width: 5px; height: 5px; }
   .steps li { grid-template-columns: 24px minmax(0, 1fr); }
   .steps li .type { grid-column: 2; }
   .steps li .lbl { grid-column: 2; }

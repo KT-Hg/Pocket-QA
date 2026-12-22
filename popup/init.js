@@ -86,7 +86,7 @@ function initDashboardCount() {
   if (!btn) return;
   const idle = btn.title;
   const paint = ({ scenarios, [RUN_HISTORY_KEY]: runHistory, [DASH_SEEN_KEY]: seen = 0 }) => {
-    const n = buildModel({ scenarios, runHistory }).failing.filter((s) => s.lastRun.end > seen).length;
+    const n = buildModel({ scenarios, runHistory }).failing.filter((s) => s.v.end > seen).length;
     const what = `${n} scenario${n === 1 ? '' : 's'} failed or broken`;
     btn.classList.toggle('failing', n > 0);
     btn.querySelector('.dash-n').textContent = n ? `${n} Failed` : '';

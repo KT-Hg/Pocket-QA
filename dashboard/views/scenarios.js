@@ -12,6 +12,7 @@ import { stepText } from '../../shared/bug-report.js';
 import { importWarning, withMinVersion } from '../../shared/scenario-file.js';
 import { safeFileName } from '../../popup/lib/download.js';
 import { activeValue } from '../../shared/var-spec.js';
+import { failCountsText, tallyText } from '../../shared/verdict.js';
 import { fmtDay, plural, secs, when } from '../format.js';
 import { $, ask, btn, dots, download, esc, icon, setQuery, stepHtml, titleRow, toast, vPill, vText } from '../ui.js';
 import { send } from '../store.js';
@@ -19,6 +20,39 @@ import { onTab } from '../tabs.js';
 import { play } from './home.js';
 
 const href = (s) => `#/scenarios/${encodeURIComponent(s.id)}`;
+/** A run opened on the Runs page, among its scenario's runs. */
+const runHref = (x) => `#/runs?scenario=${encodeURIComponent(x.scenario.id)}&run=${encodeURIComponent(x.id)}`;
+/** What went wrong, in a line: the CSV row, the step, the reason; '' for a run without a failure. */
+const wrong = (x) => (x.msg ? `${x.row ? `<b>Row ${x.row}</b> ` : ''}${x.step ? `<b>#${x.step}</b> ` : ''}${esc(x.msg)}` : '');
+
+/** A scenario's last 20 runs as dots, each a link to the run; empty places for runs not made yet. */
+function runDots(s, now) {
+  return `<span class="dots">${Array.from({ length: 20 }, (_, i) => {
+    const x = s.runs[s.runs.length - 20 + i];
+    if (!x) return '<i></i>';
+    const t = esc(`${VERDICT[x.status]} · ${x.howLabel} · ${when(x.at, now)}`);
+    return `<a class="${x.status}" href="${runHref(x)}" title="${t}" aria-label="${t}"></a>`;
+  }).join('')}</span>`;
+}
+
+/** One run opened under its row on the Runs page: its facts, its first failure, what to do next. */
+function runMore(x, m) {
+  const of = x.stepOf ? m.byId[x.stepOf] : null;
+  const counts = failCountsText(x);
+  const facts = [
+    ['Result', [VERDICT[x.status], x.checks != null && plural(x.checks, 'check'), counts].filter(Boolean).join(' · ')],
+    x.rows && ['CSV rows', tallyText(x.rows)],
+    ['Started', `${when(x.at, m.now)} · ${x.howLabel}`],
+    ['Took', secs(x.dur)],
+    x.edited && ['Steps', 'Edited since the run before'],
+  ].filter(Boolean);
+  const lastCsv = x.how === 'csv' && m.runs.find((r) => r.how === 'csv') === x;
+  return `<div class="run-more">
+    <dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    ${x.msg ? `<p class="err">${x.row ? `<b>Row ${x.row}</b> · ` : ''}${x.step ? `<b>#${x.step}${x.label ? ` ${esc(x.label)}` : ''}</b>${of ? ` in <a href="${href(of)}">${esc(of.name)}</a>` : ''} — ` : ''}${esc(x.msg)}</p>` : ''}
+    <div class="acts-row">${btn('Open scenario', { href: href(x.scenario), cls: 'sm' })}${lastCsv ? btn('Rows of this run', { href: '#/schedules?tab=csv', cls: 'sm' }) : ''}${btn('Play in browser', { act: 'play-run', cls: 'sm', ic: 'play', attrs: `data-scenario="${esc(x.scenario.id)}"` })}</div>
+  </div>`;
+}
 const json = (data, name) => download(`${safeFileName(name)}.json`, JSON.stringify(data, null, 2), 'application/json');
 
 function record(scenarioId, name) {
@@ -162,9 +196,10 @@ function detail(s, { m, raw }) {
         <p class="muted" style="margin:12px 0 0;font-size:13px">Edit the actions in the popup’s Record &amp; Play tab.</p>
       </section>
       <div class="c4" style="display:grid;gap:16px;align-content:start">
-        <section class="card" aria-labelledby="h-rh"><div class="card-head"><h2 id="h-rh">Run history</h2><div class="meta">${s.hist.length} of 20 kept</div></div>
-          ${s.hist ? `<div class="health" style="margin-bottom:12px">${dots(s.hist)}</div>
-          <ul class="rows">${[...s.runs].reverse().slice(0, 5).map((x) => `<li class="row ${x.status}"><span class="what"><b>${VERDICT[x.status]}</b><span class="sub">${when(x.at, m.now)} · ${esc(x.howLabel)}</span></span><span class="num muted">${secs(x.dur)}</span></li>`).join('')}</ul>`
+        <section class="card" aria-labelledby="h-rh"><div class="card-head"><h2 id="h-rh">Run history</h2>${s.runs.length ? `<div class="meta"><a href="#/runs?scenario=${encodeURIComponent(s.id)}">All ${plural(s.runs.length, 'run')}</a></div>` : ''}</div>
+          ${s.runs.length ? `<div class="health" style="margin-bottom:12px">${runDots(s, m.now)}</div>
+          ${['F', 'B', 'flaky'].includes(s.v.cls) ? `<p style="margin:0 0 12px;font-size:13px">${vText(s)}</p>` : ''}
+          <ul class="rows">${[...s.runs].reverse().slice(0, 5).map((x) => `<li><a class="row ${x.status}" href="${runHref(x)}"><span class="what"><b>${VERDICT[x.status]}</b><span class="sub">${when(x.at, m.now)} · ${esc(x.howLabel)}${x.edited ? ' · ✎ steps edited' : ''}</span>${x.rows ? `<span class="sub">${tallyText(x.rows)}</span>` : ''}${x.msg ? `<span class="why ellipsis" title="${esc(x.msg)}">${wrong(x)}</span>` : ''}</span><span class="num muted">${secs(x.dur)}</span></a></li>`).join('')}</ul>`
           : '<div class="empty">Not run yet. Play it once to start its history.</div>'}
         </section>
         <section class="card" aria-labelledby="h-ru"><div class="card-head"><h2 id="h-ru">Runs with</h2></div>
@@ -204,25 +239,54 @@ function detail(s, { m, raw }) {
 export function runs(r, { m }) {
   const tab = r.qs.get('tab') || 'all';
   const how = r.qs.get('how') || 'all';
-  const ofHow = m.runs.filter((x) => how === 'all' || x.how === how);
-  const list = ofHow.filter((x) => tab === 'all' || x.status === tab);
+  const folder = r.qs.get('folder') || '';
+  const scen = m.byId[r.qs.get('scenario')] || null;
+  const term = (r.qs.get('q') || '').trim().toLowerCase();
+  const open = r.qs.get('run');
+  const inFolder = (s) => !folder || (folder === 'none' ? !s.folder : s.folder === folder);
+  // Every filter but the verdict: the tabs count what each verdict would leave.
+  const base = m.runs.filter((x) => (how === 'all' || x.how === how) && (scen ? x.scenario === scen : inFolder(x.scenario))
+    && (!term || `${x.scenario.name}\n${x.label}\n${x.msg}`.toLowerCase().includes(term)));
+  const list = base.filter((x) => tab === 'all' || x.status === tab);
   const limit = +(r.qs.get('limit') || 30);
+  const select = (key, label, opts, val) => `<span class="filter"><label class="muted" for="rf-${key}">${label}</label><select id="rf-${key}" data-filter="${key}">${opts.map(([k, l]) => `<option value="${esc(k)}" ${val === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></span>`;
   return {
     title: 'Runs',
-    html: `${titleRow({ h1: 'Runs', sub: `Every scenario keeps its last 20 runs. ${m.failing.length ? `${plural(m.failing.length, 'scenario')} ${m.failing.length === 1 ? 'is' : 'are'} failing or broken now: ${m.failing.map((s) => `<a href="${href(s)}">${esc(s.name)}</a>`).join(', ')}.` : 'None is failing now.'}`,
+    html: `${titleRow({ h1: 'Runs', sub: scen
+      ? `The runs of <a href="${href(scen)}">${esc(scen.name)}</a>: ${vText(scen)}. Every scenario keeps its last 20 runs.`
+      : `Every scenario keeps its last 20 runs. ${m.failing.length ? `${plural(m.failing.length, 'scenario')} ${m.failing.length === 1 ? 'is' : 'are'} failing or broken now: ${m.failing.map((s) => `<a href="${href(s)}">${esc(s.name)}</a>`).join(', ')}.` : 'None is failing now.'}`,
       acts: btn('Export CSV', { act: 'runs-csv', ic: 'down' }) })}
-    <div class="tabs" role="tablist">${[['all', 'All'], ['P', 'Passed'], ['F', 'Failed'], ['B', 'Test broken'], ['S', 'Stopped']].map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" data-q="tab=${k}">${l}<span class="n">${ofHow.filter((x) => k === 'all' || x.status === k).length}</span></button>`).join('')}</div>
-    <div class="toolbar"><label class="muted" for="how">Started by</label><select id="how">${[['all', 'Anything'], ['play', 'Play'], ['schedule', 'Schedule'], ['sequence', 'Sequence'], ['csv', 'CSV run'], ['resume', 'Resume']].map(([k, l]) => `<option value="${k}" ${how === k ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="grow"></span><span class="muted num">${plural(list.length, 'run')}</span></div>
+    <div class="tabs" role="tablist">${[['all', 'All'], ['P', 'Passed'], ['F', 'Failed'], ['B', 'Test broken'], ['S', 'Stopped']].map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" data-q="tab=${k}">${l}<span class="n">${base.filter((x) => k === 'all' || x.status === k).length}</span></button>`).join('')}</div>
+    <div class="toolbar">
+      ${select('folder', 'Folder', [['', 'All folders'], ...m.folders.map((f) => [f.id, f.name]), ['none', 'No folder']], folder)}
+      ${select('scenario', 'Scenario', [['', 'All scenarios'], ...m.scenarios.filter(inFolder).map((s) => [s.id, s.name])], scen?.id || '')}
+      ${select('how', 'Started by', [['all', 'Anything'], ['play', 'Play'], ['schedule', 'Schedule'], ['sequence', 'Sequence'], ['csv', 'CSV run'], ['resume', 'Resume']], how)}
+      <input type="search" id="rq" placeholder="Search scenario or failure" value="${esc(r.qs.get('q') || '')}" aria-label="Search the runs by scenario or failure">
+      <span class="grow"></span><span class="muted num">${plural(list.length, 'run')}</span></div>
     <div class="table-wrap"><table class="stack fixed t-runs"><thead><tr><th>Result</th><th>Scenario</th><th>Started by</th><th class="num">Started</th><th class="num">Took</th><th>What went wrong</th></tr></thead><tbody>
-    ${list.slice(0, limit).map((x) => `<tr class="link" data-href="${href(x.scenario)}"><td>${vPill(x.status)}</td>
+    ${list.slice(0, limit).map((x) => { const on = x.id === open; return `<tr class="link${on ? ' sel' : ''}" data-run="${esc(x.id)}"><td><button type="button" class="pill-btn" aria-expanded="${on}" title="${on ? 'Close' : 'Open'} this run">${vPill(x.status)}</button></td>
       <td class="two"><a class="ink" href="${href(x.scenario)}" style="font-weight:600">${esc(x.scenario.name)}</a><span class="sub">${esc(m.folderName(x.scenario.folder))}</span></td>
       <td class="muted">${esc(x.howLabel)}</td><td class="num muted">${when(x.at, m.now)}</td><td class="num">${secs(x.dur)}</td>
-      <td class="ellipsis" title="${esc(x.msg)}">${x.msg ? `${x.step && x.how !== 'csv' ? `<b>#${x.step}</b> ` : x.row ? `<b>Row ${x.row}</b> ` : ''}${esc(x.msg)}` : '<span class="muted">—</span>'}</td></tr>`).join('') || `<tr><td colspan="6"><div class="empty">${m.runs.length ? 'No runs here.' : 'Nothing has run yet.'}</div></td></tr>`}
+      <td class="ellipsis" title="${esc(x.msg)}">${wrong(x) || '<span class="muted">—</span>'}</td></tr>${on ? `<tr class="run-more-row"><td colspan="6">${runMore(x, m)}</td></tr>` : ''}`; }).join('') || `<tr><td colspan="6"><div class="empty">${m.runs.length ? 'No runs here.' : 'Nothing has run yet.'}</div></td></tr>`}
     </tbody></table></div>
     ${list.length > limit ? `<p style="margin-top:14px">${btn(`Show ${Math.min(30, list.length - limit)} more`, { attrs: `data-q="limit=${limit + 30}"` })} <span class="muted">1–${limit} of ${list.length}</span></p>` : ''}`,
     mount(el) {
-      $('#how', el).onchange = (e) => setQuery({ how: e.target.value === 'all' ? null : e.target.value, limit: null });
+      // A folder chosen drops the scenario chosen: it may not be in it.
+      el.addEventListener('change', (e) => {
+        const k = e.target.dataset.filter;
+        if (k) setQuery({ [k]: e.target.value && e.target.value !== 'all' ? e.target.value : null, ...(k === 'folder' ? { scenario: null } : {}), limit: null, run: null });
+      });
+      const rq = $('#rq', el);
+      const search = () => setQuery({ q: rq.value.trim() || null, limit: null, run: null });
+      rq.addEventListener('change', search);
+      rq.addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
+      // After the router has put back where the lists were, and the page's own scroll at the top.
+      requestAnimationFrame(() => $('tr.sel', el)?.scrollIntoView({ block: 'nearest' }));
       el.addEventListener('click', (e) => {
+        const p = e.target.closest('[data-act="play-run"]');
+        if (p) { play(m.byId[p.dataset.scenario]); return; }
+        const tr = e.target.closest('tr[data-run]');
+        if (tr && (e.target.closest('.pill-btn') || !e.target.closest('a, button, input, select, label'))) { setQuery({ run: tr.dataset.run === open ? null : tr.dataset.run }); return; }
         if (!e.target.closest('[data-act="runs-csv"]')) return;
         const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
         const rows = [['Result', 'Scenario', 'Folder', 'Started by', 'Started', 'Took (s)', 'Step', 'What went wrong'],

@@ -18,6 +18,10 @@
  *   dash-pill     the popup's dashboard button becomes a pill "N Failed" when a run fails, with
  *                 the popup open; pressing it marks them seen and the pill goes until a new
  *                 failure, which brings it back counting only that one; passing clears it
+ *   dash-history  a scenario's Run history shows each run's failure, a CSV run's rows and a change
+ *                 of steps, a dot tells its run; a run there opens the Runs page on its scenario
+ *                 with that run opened; its verdict closes it, another row opens; the search finds
+ *                 a run by its failure
  */
 
 import { sleep } from '../lib/cdp-browser.mjs';
@@ -219,6 +223,53 @@ export async function checkPill(ctx) {
   }
 }
 
+export async function checkHistory(ctx) {
+  const { id } = await ctx.send({ type: 'CREATE_SCENARIO', name: 'Dashboard history' });
+  const t0 = Date.now() - 3_600_000;
+  const run = (status, i, extra = {}) => ({ how: 'play', startedAt: t0 + i * 60_000, endedAt: t0 + i * 60_000 + 5000, status, fp: 'a', checks: 2, ...extra });
+  const runs = [
+    run('passed', 0),
+    run('failed', 1, { asserts: 1, first: { index: 2, kind: 'assert', label: 'Toast', reason: 'Expected Saved' } }),
+    run('failed', 2, { how: 'csv', rows: { passed: 9, failed: 1, broken: 0, stopped: 0 }, first: { index: 2, kind: 'assert', label: 'Toast', reason: 'Row reason', row: 7 } }),
+    run('passed', 3, { fp: 'b' }),
+  ];
+  const setHistory = (list) => ctx.ext.evaluate(`chrome.storage.local.get('runHistory').then(({ runHistory = {} }) => {
+    ${list ? `runHistory[${JSON.stringify(id)}] = ${JSON.stringify(list)};` : `delete runHistory[${JSON.stringify(id)}];`}
+    return chrome.storage.local.set({ runHistory }); })`);
+  await setHistory(runs);
+  const page = await open(ctx, `scenarios/${encodeURIComponent(id)}`);
+  try {
+    await sleep(PAGE_SETTLE_MS);
+    const card = await page.evaluate(`(() => { const c = document.getElementById('h-rh').closest('.card');
+      return { dots: [...c.querySelectorAll('.dots a')].map((a) => a.title), rows: [...c.querySelectorAll('.rows a')].map((a) => a.textContent.replace(/\\s+/g, ' ')) }; })()`);
+    check(card.dots.length === 4 && /^Failed · CSV/.test(card.dots[2]) && card.rows.length === 4 && /steps edited/.test(card.rows[0])
+      && /9 passed · 1 failed/.test(card.rows[1]) && /Row 7 #2 Row reason/.test(card.rows[1]) && /#2 Expected Saved/.test(card.rows[2]),
+    'the Run history shows each run’s failure, a CSV run’s rows and a change of steps; a dot tells its run', card);
+    await page.evaluate(`document.getElementById('h-rh').closest('.card').querySelectorAll('.rows a')[2].click()`);
+    await sleep(PAGE_SETTLE_MS);
+    const opened = await page.evaluate(`({ rows: document.querySelectorAll('tr[data-run]').length, scenario: document.querySelector('[data-filter="scenario"]')?.value,
+      more: document.querySelector('.run-more')?.textContent.replace(/\\s+/g, ' ') || '' })`);
+    check(opened.rows === 4 && opened.scenario === id && /2 checks · 1 check failed/.test(opened.more) && /#2 Toast — Expected Saved/.test(opened.more),
+      'a run there opens the Runs page on its scenario, with that run opened: its checks and its failure', opened);
+    await page.evaluate(`document.querySelector('tr.sel .pill-btn').click()`);
+    await sleep(PAGE_SETTLE_MS);
+    const closed = await page.evaluate(`!document.querySelector('.run-more') && !/[?&]run=/.test(location.hash)`);
+    await page.evaluate(`document.querySelector('tr[data-run] td:nth-child(4)').click()`);
+    await sleep(PAGE_SETTLE_MS);
+    const other = await page.evaluate(`document.querySelectorAll('.run-more').length === 1 && document.querySelector('tr.sel') === document.querySelector('tr[data-run]')`);
+    check(closed && other, 'its verdict closes the run again; a click on another row opens that one', { closed, other });
+    await page.evaluate(`(() => { const q = document.getElementById('rq'); q.value = 'row reason'; q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); })()`);
+    await sleep(PAGE_SETTLE_MS);
+    const found = await page.evaluate(`document.querySelectorAll('tr[data-run]').length`);
+    check(found === 1, 'the search finds a run by its failure', { found });
+    if (page.errors().length) fail(`page errors: ${page.errors().join(' | ')}`);
+  } finally {
+    await page.close();
+    await setHistory(null);
+    await ctx.send({ type: 'DELETE_SCENARIO', scenarioId: id });
+  }
+}
+
 export const CHECKS = [
   ['dash-routes', 'Every dashboard page at three sizes', checkRoutes],
   ['dash-data', 'The dashboard reads the storage and writes through the worker', checkData],
@@ -226,4 +277,5 @@ export const CHECKS = [
   ['dash-theme', 'One theme for the dashboard, the popup and the framed pages', checkTheme],
   ['dash-links', 'Old links, the popup’s buttons and the Adminer panel open the dashboard', checkLinks],
   ['dash-pill', 'The popup’s dashboard button shows how many scenarios fail', checkPill],
+  ['dash-history', 'A scenario’s run history opens its runs, each with what went wrong', checkHistory],
 ];

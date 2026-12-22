@@ -34,20 +34,24 @@ function howLabel(entry, schedules) {
 
 /**
  * What a scenario's runs say: never run, failing or broken since a day (the
- * streak of the same verdict at the end), flaky (shared/run-history.js reads it
- * as the popup does), stopped, or passing.
+ * streak of the same verdict at the end; `end`: when its last run ended), flaky
+ * (shared/run-history.js reads it as the popup does), stopped, or passing.
+ * Stopped and CSV runs are left out, as the popup leaves them out: a Stop says
+ * nothing of the page and a CSV run fails on its data too. They stay in the runs.
  */
 export function scenarioVerdict(runs, entries) {
   if (!runs.length) return { cls: '', text: 'Never run' };
-  const last = runs.at(-1).status;
+  const judged = runs.filter((r) => r.status !== 'S' && r.how !== 'csv');
+  const last = judged.at(-1)?.status;
   if (last === 'F' || last === 'B') {
-    let i = runs.length - 1;
-    while (i > 0 && runs[i - 1].status === last) i--;
-    return { cls: last, text: `${last === 'F' ? 'Failing' : 'Broken'} since ${fmtDay(runs[i].at)}`, streak: runs.length - i, since: runs[i].at };
+    let i = judged.length - 1;
+    while (i > 0 && judged[i - 1].status === last) i--;
+    return { cls: last, text: `${last === 'F' ? 'Failing' : 'Broken'} since ${fmtDay(judged[i].at)}`, streak: judged.length - i, since: judged[i].at, end: judged.at(-1).end };
   }
   const read = historyVerdict(entries);
-  if (read.kind === 'flaky') return { cls: 'flaky', text: `Flaky? ${read.failed} of ${read.runs} failed` };
-  if (last === 'S') return { cls: 'S', text: 'Stopped by you' };
+  if (read.kind === 'flaky') return { cls: 'flaky', text: `Flaky? ${read.failed} of ${read.runs} failed${read.step ? `, most at #${read.step.index}` : ''}` };
+  if (runs.at(-1).status === 'S') return { cls: 'S', text: 'Stopped by you' };
+  if (!last) return { cls: '', text: 'CSV runs only' };
   return { cls: 'P', text: 'Passing' };
 }
 
@@ -142,13 +146,20 @@ export function buildModel(raw = {}, now = Date.now()) {
     const entries = Array.isArray(history[s.id]) ? history[s.id] : [];
     const own = schedules.filter((x) => x.scenarioId === s.id);
     s.runs = entries.map((e, i) => {
+      const prev = entries[i - 1];
       const r = {
-        id: `${s.id}-${i}`, scenario: s, status: LETTER[e.status] || 'S',
+        // By its start, not its place: the oldest runs drop out as new ones come.
+        id: `${s.id}-${e.startedAt || i}`, scenario: s, status: LETTER[e.status] || 'S',
         at: e.startedAt || 0, end: e.endedAt || e.startedAt || 0,
         dur: e.endedAt && e.startedAt ? (e.endedAt - e.startedAt) / 1000 : NaN,
         how: e.how || 'play', howLabel: howLabel(e, own),
         step: e.first?.index ?? null, label: e.first?.label || '', msg: e.first?.reason || '',
         row: e.first?.row ?? null, rows: e.rows || null,
+        // The failing step is in another scenario (one a step of this one played).
+        stepOf: e.first?.scenarioId && e.first.scenarioId !== s.id ? e.first.scenarioId : null,
+        checks: typeof e.checks === 'number' ? e.checks : null, asserts: e.asserts || 0, broken: e.broken || 0,
+        // Its steps were not those of the run before: the scenario was edited in between.
+        edited: !!(e.fp && prev?.fp && e.fp !== prev.fp),
       };
       runs.push(r);
       return r;

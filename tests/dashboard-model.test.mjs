@@ -70,6 +70,17 @@ test('verdicts: failing since the first run of the streak, stopped, never run', 
   assert.deepEqual(m.failing.map((s) => s.id), ['coupon']);
 });
 
+test('verdicts leave CSV and stopped runs out, as the popup does: they neither start nor end a failing streak', () => {
+  const csv = (status, t) => entry(status, t, { how: 'csv', rows: { passed: 9, failed: status === 'failed' ? 1 : 0 } });
+  const verdictOf = (list) => buildModel({ scenarios: { x: { name: 'X' } }, runHistory: { x: list } }, NOW).byId.x.v;
+  const failing = (list) => buildModel({ scenarios: { x: { name: 'X' } }, runHistory: { x: list } }, NOW).failing.length;
+  assert.equal(failing([entry('passed', at(2)), csv('failed', at(1))]), 0, 'a CSV run with a failed row is not a failing scenario');
+  assert.equal(verdictOf([entry('passed', at(2)), csv('failed', at(1))]).cls, 'P');
+  assert.deepEqual(verdictOf([csv('failed', at(1))]), { cls: '', text: 'CSV runs only' });
+  const f = verdictOf([entry('failed', at(3)), entry('failed', at(2)), csv('passed', at(1)), entry('stopped', at(0))]);
+  assert.deepEqual([f.cls, f.streak, f.since, f.end], ['F', 2, at(3), at(2) + 14_000], 'a CSV pass and a Stop after it leave it failing, since and until its own runs');
+});
+
 test('flaky: a fail between passes with the same steps reads as the popup reads it', () => {
   const runs = 'PFPFP'.split('').map((c, i) => ({ status: c, at: i }));
   const entries = runs.map((r) => entry(r.status === 'P' ? 'passed' : 'failed', r.at));
