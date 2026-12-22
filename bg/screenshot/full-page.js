@@ -318,7 +318,13 @@ async function clearLeftoverTiling(tabId) {
 async function prepareForCapture(tabId, effectiveDir, _checkCancel, { loadLazy = true, device = null } = {}) {
   await new Promise(r => setTimeout(r, ATTACH_ACK_MS));
   _checkCancel();
-  if (device) await applyDevice(tabId, device, 1);
+  if (device) {
+    // The scrollbar goes first: one still there when the page becomes a phone's leaves
+    // its width (17 px) in the page's, and a page too wide reads, and is shot, wider still.
+    await cdpEval(tabId, CDP_HIDE_SCROLLBAR);
+    await cdpRaf(tabId);
+    await applyDevice(tabId, device, 1);
+  }
 
   // NOTE: we deliberately do NOT call Emulation.setDeviceMetricsOverride here.
   // The override establishes its own emulated viewport, but it does NOT cancel the
