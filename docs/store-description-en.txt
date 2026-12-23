@@ -49,6 +49,7 @@ Built for manual testers, QA engineers, developers and product teams who want re
 • The dashboard button in the popup opens a full page over all your Pocket QA data: overview, scenarios by folder, runs, schedules, captures, highlights, variables and settings
 • The Overview shows the scenario failing longest and a likely cause: a database session that changed rows and was never rolled back, or an API request that failed
 • Pass rate and runs over the last 7 days, every scenario's last 20 runs, today's schedule and runs per day
+• Run history: each run says what went wrong, down to the failed step or CSV rows; filter runs by folder or scenario, search them, and play one again
 • While scenarios fail, the popup's dashboard button turns into a red pill with their count, such as "2 Failed", gone once you open the dashboard
 • API tests, SQL test cases, database sessions, the image editor and code export all open in the dashboard
 • Search scenarios, captures, highlights, variables and API requests with Ctrl K

@@ -49,6 +49,7 @@ Dành cho tester manual, kỹ sư QA, lập trình viên và đội sản phẩm
 • Nút dashboard trên popup mở một trang đầy đủ với toàn bộ dữ liệu của Pocket QA: tổng quan, kịch bản theo thư mục, các lần chạy, lịch chạy, ảnh chụp, phần tô sáng, biến và cài đặt
 • Trang Tổng quan (Overview) chỉ ra kịch bản lỗi lâu nhất và nguyên nhân có thể: một phiên cơ sở dữ liệu đã thay đổi dữ liệu mà chưa hoàn tác, hoặc một request API bị lỗi
 • Tỉ lệ đạt và số lần chạy trong 7 ngày qua, 20 lần chạy gần nhất của mỗi kịch bản, lịch chạy hôm nay và số lần chạy mỗi ngày
+• Lịch sử chạy: mỗi lần chạy cho biết lỗi ở đâu, đến từng bước hoặc dòng CSV bị lỗi; lọc theo thư mục hoặc kịch bản, tìm kiếm và chạy lại ngay
 • Khi có kịch bản đang lỗi, nút dashboard trên popup chuyển thành nhãn đỏ kèm số lượng, ví dụ "2 Failed", tự ẩn khi bạn mở dashboard xem
 • Kiểm thử API, test case SQL, phiên cơ sở dữ liệu, trình chỉnh sửa ảnh và xuất code đều mở trong dashboard
 • Tìm kịch bản, ảnh chụp, phần tô sáng, biến và request API bằng Ctrl K
