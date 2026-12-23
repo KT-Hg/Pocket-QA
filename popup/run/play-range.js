@@ -7,16 +7,49 @@
  * DOM or Screenshot → Variable step left out sets its variable only in a run, so
  * a part using that variable would find it empty: the user is asked, and may have
  * those steps played first (`prelude`).
+ *
+ * The same menu sets ⏸ a pause before the step (BREAKPOINTS_KEY, this machine's
+ * only): a run started by hand waits there for ▶ Go on / ⤼ Step (bg/playback/breakpoints.js).
+ * A row with one has a red dot by its number (class `bp`).
  */
 
+import { BREAKPOINTS_KEY } from '../../shared/storage-keys.js';
 import { writtenVarNames } from '../../shared/var-name.js';
 import { partSpan } from '../../shared/verdict.js';
 import { actionsEl, scenarioList } from '../dom.js';
 import { whenTabOn } from '../tab-activation.js';
-import { getReadVarNames, showConfirm, showToast } from '../utils.js';
+import { getReadVarNames, placeMenu, showConfirm, showToast } from '../utils.js';
 
 let _anchor = null; // the row number clicked first: Shift+click another plays the steps between
 let _menu = null;
+let _pauses = {};  // BREAKPOINTS_KEY: { [scenarioId]: [0-based index, …] }
+
+const _pausedAt = (i) => !!_pauses[scenarioList?.value]?.includes(i);
+
+/** The red dot on the numbers of the rows a run pauses before. */
+function _paintPauses() {
+  actionsEl?.querySelectorAll('li.action').forEach((li) => {
+    const i = Number(li.dataset.index);
+    const on = _pausedAt(i);
+    li.classList.toggle('bp', on);
+    const idx = li.querySelector(':scope > .index[role="button"]');
+    idx?.setAttribute('aria-label', `Play action ${i + 1}…${on ? ' A run pauses before it.' : ''}`);
+  });
+}
+
+/** ⏸ Pause before step `i` (0-based) of the selected scenario, or no longer. */
+function _togglePause(i) {
+  _closeMenu({ refocus: true });
+  const id = scenarioList?.value;
+  if (!id) return;
+  chrome.storage.local.get(BREAKPOINTS_KEY, (r) => {
+    const all = r?.[BREAKPOINTS_KEY] || {};
+    const at = new Set(all[id] || []);
+    if (at.has(i)) at.delete(i); else at.add(i);
+    if (at.size) all[id] = [...at].sort((a, b) => a - b); else delete all[id];
+    chrome.storage.local.set({ [BREAKPOINTS_KEY]: all });
+  });
+}
 
 const _span = (from, to) => partSpan({ from, to });
 
@@ -98,18 +131,25 @@ function _openMenu(li, indexEl) {
   const hint = document.createElement('div');
   hint.className = 'pr-hint';
   hint.textContent = `Shift+click another number: play #${n}–#…`;
+  const sep = document.createElement('div');
+  sep.className = 'pr-sep';
+  const pause = document.createElement('button');
+  pause.type = 'button';
+  pause.setAttribute('role', 'menuitem');
+  pause.textContent = _pausedAt(n - 1) ? `○ Remove the pause at #${n}` : `● Pause before #${n}`;
+  pause.title = 'Play, Resume and a part wait before this step for ▶ Go on, ⤼ Step or ■ Stop — a sequence, a CSV or a scheduled run do not';
+  pause.addEventListener('click', () => _togglePause(n - 1));
   menu.append(
     item(`▶ Play from #${n}`, `Play #${n} to the end, on the page as it is now`, n, total),
     item(`▶ Play #1–#${n}`, `Play from the start up to #${n}, then stop — the page stays as #${n} left it`, 1, n),
     item(`▶ Play only #${n}`, `Play #${n} alone`, n, n),
+    sep,
+    pause,
     hint,
   );
   menu.opener = indexEl;
   document.body.append(menu);
-  const r = indexEl.getBoundingClientRect();
-  const left = Math.min(r.left + window.scrollX, window.scrollX + document.documentElement.clientWidth - menu.offsetWidth - 8);
-  menu.style.left = `${Math.max(8, left)}px`;
-  menu.style.top = `${r.bottom + window.scrollY + 4}px`;
+  placeMenu(menu, indexEl);
   menu.addEventListener('keydown', (e) => {
     const items = [...menu.querySelectorAll('button')];
     const at = items.indexOf(document.activeElement);
@@ -145,6 +185,14 @@ function _clearAnchor() {
 
 export function initPlayRange() {
   if (!actionsEl) return;
+  // The dots: once the pauses are read, whenever they change, and on every new set of rows.
+  chrome.storage.local.get(BREAKPOINTS_KEY, (r) => { _pauses = r?.[BREAKPOINTS_KEY] || {}; _paintPauses(); });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes[BREAKPOINTS_KEY]) return;
+    _pauses = changes[BREAKPOINTS_KEY].newValue || {};
+    _paintPauses();
+  });
+  new MutationObserver(_paintPauses).observe(actionsEl, { childList: true });
   actionsEl.addEventListener('click', (e) => {
     const indexEl = e.target.closest('li.action > .index');
     if (!indexEl || !scenarioList?.value) return;

@@ -5,20 +5,25 @@ import assert from 'node:assert/strict';
 
 const { suitesFor } = await import('../tools/e2e/changed.mjs');
 
-const SUITES = ['locate', 'run', 'editor', 'vars', 'record', 'export', 'export-run', 'csv', 'api', 'pages', 'capture'];
+const SUITES = ['locate', 'run', 'editor', 'vars', 'record', 'export', 'export-run', 'csv', 'api', 'pages', 'capture', 'dashboard'];
 const run = (...paths) => suitesFor(paths, SUITES).suites;
 
 test('a file of one area runs its suites, in suite order', () => {
   assert.deepEqual(run('popup/csv/csv-state.js'), ['run', 'csv']);
-  assert.deepEqual(run('apicases/model.js'), ['api']);
-  assert.deepEqual(run('sqlcases/i18n/vi.js', 'apicases/model.js'), ['api', 'pages']);
+  assert.deepEqual(run('apicases/model.js'), ['api', 'dashboard']);
+  assert.deepEqual(run('dashboard/views/home.js', 'css/dashboard.css'), ['dashboard']);
+  assert.deepEqual(run('sqlcases/i18n/vi.js', 'apicases/model.js'), ['api', 'pages', 'dashboard']);
   assert.deepEqual(run('popup/export-selenium.js'), ['export', 'export-run']);
   assert.deepEqual(run('popup/record/recorder.js'), ['record']);
   assert.deepEqual(run('popup/record/insert-point.js'), ['editor', 'vars']);
   assert.deepEqual(run('popup/run/run-history.js', 'shared/run-history.js'), ['run', 'record']);
   assert.deepEqual(run('popup/scenarios/run-as.js'), ['run']);
+  assert.deepEqual(run('bg/playback/breakpoints.js'), ['run']);
+  assert.deepEqual(run('shared/capture-sizes.js', 'bg/screenshot/sizes.js'), ['locate', 'capture']);
+  assert.deepEqual(run('bg/cdp/run-session.js'), ['locate', 'run', 'capture']);
   assert.deepEqual(run('popup/run/play-range.js'), ['run', 'record']);
   assert.deepEqual(run('popup/export/switch-tab-code.js'), ['export', 'export-run']);
+  assert.deepEqual(run('shared/ui/select-fit.js', 'css/select-fit.css'), ['run', 'editor', 'vars', 'record', 'export', 'csv', 'api', 'pages', 'capture', 'dashboard']);
 });
 
 test('a suite file runs itself; the runner and harness run everything', () => {

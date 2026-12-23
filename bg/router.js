@@ -68,8 +68,8 @@ const CONTENT_SCRIPT_TYPES = new Set([
   'START_RECORD', 'STOP_RECORD', 'ELEMENT_PICKED', 'STOP_PICK_MODE', 'PICKER_HOVER', 'HL_UPDATED', 'HL_EDIT', 'HL_LOAD',
   // ✓ Check while recording (content.js): every frame of the recording tab picks; the menu's code.
   'RECORD_CHECK_ARM', 'LOAD_OVERLAYS',
-  // The run panel's Stop: a page may stop only the run playing on it (STOP_RUN).
-  'STOP_RUN',
+  // The run panel's Stop, ⏸ Pause, ▶ Go on and ⤼ Step: a page may act only on the run playing on it.
+  'STOP_RUN', 'RUN_PAUSE', 'RUN_GO_ON', 'RUN_STEP',
   'TAKE_SCREENSHOT', 'TAKE_SCREENSHOT_FULL', 'TAKE_SCREENSHOT_SCROLL_V', 'TAKE_SCREENSHOT_SCROLL_H',
   'HOTKEY_SCREENSHOT_ELEMENT', 'HOTKEY_SEG_START', 'CAPTURE_SEGMENT',
   'CANCEL_FULL_SCREENSHOT', 'CANCEL_SEGMENT_CAPTURE',

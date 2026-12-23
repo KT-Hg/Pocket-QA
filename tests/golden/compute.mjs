@@ -242,7 +242,8 @@ async function _compute() {
   const shots = { '0:shot': png, '2:shot': png, '1:other': png };
   const blobDigest = async (blob) => `${blob.type} ${createHash('sha256').update(Buffer.from(await blob.arrayBuffer())).digest('hex')}`;
   P.generateResultCsv = run(() => resultExport.generateResultCsv(csvHeaders, csvRows, csvResults));
-  P.generateResultHtml = [undefined, ['shot']].map((o) => run(() => resultExport.generateResultHtml(csvHeaders, csvRows, csvResults, shots, o)));
+  // The HTML report's data; its page code is UI and changes on its own (tests/csv-result.test.mjs).
+  P.reportModel = [undefined, ['shot']].map((o) => run(() => resultExport.reportModel(csvHeaders, csvRows, csvResults, shots, o)));
   P.generateResultXlsx = [];
   for (const o of [undefined, ['shot'], ['other', 'shot']]) P.generateResultXlsx.push(await blobDigest(resultExport.generateResultXlsx(csvHeaders, csvRows, csvResults, shots, o)));
   const zw = new ZipWriter();

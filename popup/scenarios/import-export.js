@@ -2,47 +2,14 @@
  * scenarios/import-export.js — export a scenario or folder to JSON and import one.
  */
 
-import { anyBlocks } from '../../shared/switch-blocks.js';
+import { importWarning, withMinVersion } from '../../shared/scenario-file.js';
 import { exportFolder, exportFolderSelect, exportScenario, exportScenarioSelect, importFile, importScenario } from '../dom.js';
 import { downloadBlob, safeFileName } from '../lib/download.js';
 import { showAlert, showToast } from '../utils.js';
 import { loadScenarios } from './scenario-list.js';
 
-/**
- * Mark an export that uses Switch blocks with the version that wrote it. An
- * older extension ignores `endAt` and would play every case of the block one
- * after the other, so the file says what it needs.
- */
-function _withMinVersion(data, scenarios) {
-  if (!scenarios.some(sc => anyBlocks(sc?.actions))) return data;
-  let version = "";
-  try { version = chrome.runtime.getManifest().version; } catch (_) { /* no manifest outside the extension: export without minVersion */ }
-  return version ? { ...data, minVersion: version } : data;
-}
-
-// Upload File folders named in the import warning; the rest are counted.
-const MAX_LISTED_FOLDERS = 5;
-
-/**
- * The warning for imported actions that reach beyond the page they play on
- * (data-io.js `_risksOf`), or null when there are none. `what`: "file" / "folder".
- */
-function _importWarning({ hasScriptActions, uploadFolders = [] }, what) {
-  const parts = [];
-  if (hasScriptActions) {
-    parts.push("Run JS actions, whose code runs in the page they are played on, past its Content Security Policy");
-  }
-  if (uploadFolders.length) {
-    const listed = uploadFolders.slice(0, MAX_LISTED_FOLDERS).join(", ");
-    const more = uploadFolders.length > MAX_LISTED_FOLDERS ? ` (+${uploadFolders.length - MAX_LISTED_FOLDERS} more)` : "";
-    parts.push(`Upload File actions, which give the page files from ${listed}${more}`);
-  }
-  if (!parts.length) return null;
-  return `This ${what} contains ${parts.join(", and ")}. Review those actions before playing them.`;
-}
-
 function _warnAboutImport(risks, what) {
-  const msg = _importWarning(risks, what);
+  const msg = importWarning(risks, what);
   if (msg) showAlert(msg, { title: "⚠ Imported actions" });
 }
 
@@ -72,7 +39,7 @@ export function initImportExport() {
     chrome.runtime.sendMessage({ type: "EXPORT_SCENARIO", scenarioId }, (res) => {
       if (!res?.scenario) { showToast("Failed to export scenario", "error"); return; }
 
-      const blob = new Blob([JSON.stringify(_withMinVersion(res.scenario, [res.scenario]), null, 2)], {
+      const blob = new Blob([JSON.stringify(withMinVersion(res.scenario, [res.scenario]), null, 2)], {
         type: "application/json",
       });
       // Via downloadBlob, which defers revokeObjectURL. Revoking on the line after
@@ -91,7 +58,7 @@ export function initImportExport() {
         const folderData = res?.folder;
         if (!folderData) { showToast("Failed to export folder", "error"); return; }
         const nameSafe = safeFileName(folderData.name || 'folder').replace(/\s+/g, '-');
-        const blob = new Blob([JSON.stringify(_withMinVersion(folderData, Object.values(folderData.scenarios || {})), null, 2)], { type: 'application/json' });
+        const blob = new Blob([JSON.stringify(withMinVersion(folderData, Object.values(folderData.scenarios || {})), null, 2)], { type: 'application/json' });
         downloadBlob(blob, `folder-${nameSafe}.json`);
         showToast(`Exported folder "${folderData.name}"`, "success");
       });

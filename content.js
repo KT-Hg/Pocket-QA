@@ -150,7 +150,8 @@ function _syncRecordingPill() {
    RUN PANEL
    The pill a run's page shows while it plays (RUN_PANEL from bg/run-panel.js,
    and REGISTER_FRAME's `run` after a page load): which scenario, which step,
-   how far through the whole run as a bar, and a Stop. Like the recording pill,
+   how far through the whole run as a bar, and a Stop — with ⏸ Pause while a run
+   that can wait plays (`canPause`), ▶ Go on and ⤼ Step while it waits before a step (`halt`). Like the recording pill,
    bottom right, top frame only. RUN_PANEL_HIDE takes it off the screen for a
    screenshot and answers once it is gone.
 ───────────────────────────────────────────────────────────────────────────── */
@@ -181,14 +182,22 @@ function _syncRunPanel(run) {
       label: '',
       trail: steps,
       hint: null,
-      buttons: [{ key: 'stop', label: '■ Stop', tone: 'danger', onClick: () => safeSend({ type: 'STOP_RUN' }) }],
+      buttons: [
+        { key: 'go', label: '▶ Go on', tone: 'accent', onClick: () => safeSend({ type: 'RUN_GO_ON' }) },
+        { key: 'step', label: '⤼ Step', onClick: () => safeSend({ type: 'RUN_STEP' }) },
+        { key: 'pause', label: '⏸ Pause', onClick: () => safeSend({ type: 'RUN_PAUSE' }) },
+        { key: 'stop', label: '■ Stop', tone: 'danger', onClick: () => safeSend({ type: 'STOP_RUN' }) },
+      ],
       content: [track],
       // Where the recording pill is, as wide. Clicks go through it — a CDP click a
-      // run makes there reaches the page — but for its Stop.
+      // run makes there reaches the page — but for its buttons.
       // ponytail: it can still sit over an element at the bottom right; dodge it like the picker bar if that bites.
       extra: [..._BOTTOM_PILL, 'overflow:hidden', 'pointer-events:none'],
     }).mount();
-    handle.buttons.stop.style.pointerEvents = 'auto';
+    for (const b of Object.values(handle.buttons)) b.style.pointerEvents = 'auto';
+    handle.buttons.go.title = 'Play on to the next pause';
+    handle.buttons.step.title = 'Play this step, then wait again';
+    handle.buttons.pause.title = 'Pause before the next step (this one plays to its end)';
     // A long scenario name ends in "…" on one line (the whole is in the tooltip).
     Object.assign(lead.nextElementSibling.style, { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: '0', pointerEvents: 'none' });
     _runPanel = { handle, lead, steps, fill };
@@ -198,10 +207,16 @@ function _syncRunPanel(run) {
   _runPanel.handle.el.title = `${head}${counter ? ` — ${counter}` : ''}`;
   _runPanel.steps.textContent = counter;
   let lead = '▶';
-  if (run.paused) lead = '⏸';
+  if (run.paused || run.pausing) lead = '⏸';
   else if (run.waiting) lead = '⏳';
   _runPanel.lead.textContent = lead;
-  const tone = run.paused ? RUN_AMBER : RUN_GREEN;
+  for (const k of ['go', 'step']) _runPanel.handle.buttons[k].style.display = run.halt ? '' : 'none';
+  const pause = _runPanel.handle.buttons.pause;
+  pause.style.display = run.canPause && !run.paused ? '' : 'none';
+  pause.disabled = !!run.pausing;
+  pause.style.opacity = run.pausing ? '0.55' : '';
+  pause.textContent = run.pausing ? '⏸ Pausing…' : '⏸ Pause';
+  const tone = run.paused || run.pausing ? RUN_AMBER : RUN_GREEN;
   _runPanel.lead.style.color = tone;
   _runPanel.fill.style.background = tone;
   _runPanel.fill.style.width = `${run.pct ?? 0}%`;

@@ -251,6 +251,21 @@ export function debounce(fn, delay = 200) {
   };
 }
 
+/* === Menus === */
+
+/**
+ * Put a `.pr-menu` (absolute, already in the page) under `anchor`; with no room left
+ * under it in the window, over it, so the menu opens in view and needs no second scroll.
+ */
+export function placeMenu(menu, anchor) {
+  const r = anchor.getBoundingClientRect();
+  const { clientWidth: vw, clientHeight: vh } = document.documentElement;
+  const h = menu.offsetHeight;
+  const top = r.bottom + 4 + h <= vh - 8 ? r.bottom + 4 : Math.max(8, Math.min(r.top - h - 4, vh - h - 8));
+  menu.style.left = `${window.scrollX + Math.max(8, Math.min(r.left, vw - menu.offsetWidth - 8))}px`;
+  menu.style.top = `${window.scrollY + top}px`;
+}
+
 /* === Drag & Drop === */
 
 /** The row the dragged `li.dragging` should be inserted before at pointer y, or undefined for the end. */

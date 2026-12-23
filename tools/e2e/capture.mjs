@@ -8,8 +8,9 @@
  *                 size (the page copies them: no popup is open), and in Recent captures,
  *                 the Full one leaving the page scrolled where it was,
  *                 newest first; a result the popup copies (copyBy) reaches the clipboard too
- *   recent        the Capture tab lists them; 📋 Copy from the strip puts that capture on
- *                 the clipboard; 🗑 Remove drops one
+ *   recent        the Capture tab lists them; scrolled to the bottom, a capture's menu opens
+ *                 in view; 📋 Copy from the strip puts that capture on the clipboard;
+ *                 🗑 Remove drops one
  *   image-diff    Compare with… on two Recent captures of two sizes opens Image Diff on
  *                 them: it says the sizes differ and compares the shared part; ↔ Drag moves
  *                 its line with →; a box left out lowers the count and is remembered for
@@ -17,10 +18,16 @@
  *   image-editor  ① places numbered circles and Undo takes the last one back, number and
  *                 all; ▮ Redact fills a box solid black; ◎ Spotlight dims what is outside
  *                 its box; saving copies the edited picture and keeps it in Recent
+ *   sizes         📱 All sizes on a page for phones whose #wide sticks out at 360 px: four
+ *                 pictures and a sheet in one folder, without asking where (Ask is on); only
+ *                 360 scrolls sideways, #wide named, a box that clips its content not counted;
+ *                 the sheet in Recent and on the clipboard; the page given back as it was
+ *                 (width, scroll, user agent); the popup's button toasts the width
  */
 
+import { join } from 'node:path';
 import { sleep } from '../lib/cdp-browser.mjs';
-import { POPUP_SETTLE_MS, SETTLE_MS, check, openPopup } from './harness.mjs';
+import { POLL_MS, POPUP_SETTLE_MS, SETTLE_MS, check, openPopup, pngSize, reloadTestPage } from './harness.mjs';
 
 const RECENT = `import('/shared/recent-captures.js')`;
 
@@ -82,9 +89,9 @@ export async function checkCaptureCopy(ctx) {
   }
 }
 
-/** The popup on its Capture tab, focused so it may write the clipboard. */
-async function captureTab(ctx) {
-  const popup = await openPopup(ctx);
+/** The popup on its Capture tab, focused so it may write the clipboard; `size` other than POPUP_VIEWPORT. */
+async function captureTab(ctx, size) {
+  const popup = await openPopup(ctx, size);
   await popup.send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await popup.evaluate(`document.querySelector('.tab-btn[data-tab="tabCapture"]').click()`);
   await sleep(POPUP_SETTLE_MS);
@@ -97,14 +104,24 @@ const shot = (popup, i) => popup.evaluate(`document.querySelectorAll('#recentGri
 export async function checkRecent(ctx) {
   const { recent } = await twoCaptures(ctx);
   await ctx.web.evaluate(`navigator.clipboard.writeText('other')`);
-  const popup = await captureTab(ctx);
+  // 600 high, the tallest a real popup gets: the Capture tab scrolls, and its last row has no room for a menu under it.
+  const popup = await captureTab(ctx, { width: 480, height: 600 });
   try {
     const strip = await popup.evaluate(`({ shown: !document.getElementById('recentCaptures').hidden,
       captions: [...document.querySelectorAll('#recentGrid .recent-shot span')].map((s) => s.textContent.split(' · ')[0]),
       stats: document.getElementById('recentStats').textContent })`);
     check(strip.shown && strip.captions.join() === 'Full,Page' && /^2 · /.test(strip.stats), 'the Capture tab lists the captures, newest first', strip);
+    await popup.evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
     await shot(popup, 1);
     await sleep(SETTLE_MS);
+    const placed = await popup.evaluate(`(() => {
+      const m = document.querySelector('.recent-menu').getBoundingClientRect(), s = document.querySelectorAll('#recentGrid .recent-shot')[1].getBoundingClientRect();
+      return { top: Math.round(m.top), bottom: Math.round(m.bottom), vh: document.documentElement.clientHeight, over: m.bottom <= s.top };
+    })()`);
+    check(placed.top >= 0 && placed.bottom <= placed.vh, 'scrolled to the bottom, a capture\'s menu opens in view (over it, with no room under it), no second scroll', placed);
+    const starts = await popup.evaluate(`[...document.querySelectorAll('.recent-menu button')].map((b) => {
+      const r = document.createRange(); r.selectNodeContents(b.lastChild); return Math.round(r.getBoundingClientRect().left); })`);
+    check(starts.length === 5 && new Set(starts).size === 1, 'the menu\'s words line up, whatever the width of their icons', starts);
     await menuItem(popup, 'Copy');
     await sleep(POPUP_SETTLE_MS);
     check((await clipboardImage(ctx)) === `image/png ${recent[1].w}x${recent[1].h}`, '📋 Copy puts that capture on the clipboard', await clipboardImage(ctx));
@@ -172,23 +189,22 @@ export async function checkImageDiff(ctx) {
   }
 }
 
-/** A pixel of the editor's display canvas at a fraction of it, as "r,g,b". */
-const pixelAt = (ed, fx, fy) => ed.evaluate(`(() => {
+/** A pixel of the editor's display canvas at a fraction of it, `dy` pixels lower, as "r,g,b". */
+const pixelAt = (ed, fx, fy, dy = 0) => ed.evaluate(`(() => {
   const c = document.getElementById('cvs');
-  const d = c.getContext('2d').getImageData(Math.round(c.width * ${fx}), Math.round(c.height * ${fy}), 1, 1).data;
+  const d = c.getContext('2d').getImageData(Math.round(c.width * ${fx}), Math.round(c.height * ${fy}) + ${dy}, 1, 1).data;
   return d[0] + ',' + d[1] + ',' + d[2];
 })()`);
 
 export async function checkImageEditor(ctx) {
   await clearAll(ctx);
   await clipboardReady(ctx);
-  // A white 400 × 300 picture, opened as the Image Editor opens one.
-  const dataUrl = await ctx.ext.evaluate(`(() => { const c = new OffscreenCanvas(400, 300); const x = c.getContext('2d');
+  // A white 400 × 300 picture in Recent captures, opened as the dashboard's editor opens one.
+  const id = await ctx.ext.evaluate(`(async () => { const c = new OffscreenCanvas(400, 300); const x = c.getContext('2d');
     x.fillStyle = '#fff'; x.fillRect(0, 0, 400, 300);
-    return c.convertToBlob({ type: 'image/png' }).then((b) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(b); })); })()`);
-  await ctx.send({ type: 'OPEN_IMAGE_EDITOR', dataUrl, sourceFileName: 'white.png' });
-  const ed = await ctx.browser.pageOpenedAt(ctx.extUrl('editor.html'), 5_000);
-  if (!ed) { check(false, 'the editor opens', null); return; }
+    const { addRecent } = await import('./shared/recent-captures.js');
+    return addRecent({ blob: await c.convertToBlob({ type: 'image/png' }), kind: 'Opened', name: 'white.png' }); })()`);
+  const ed = await ctx.browser.openPage(ctx.extUrl(`editor.html?embed=1&capture=${id}`), { width: 1200, height: 800 });
   try {
     await sleep(POPUP_SETTLE_MS);
     await ed.send('Emulation.setFocusEmulationEnabled', { enabled: true });
@@ -214,10 +230,11 @@ export async function checkImageEditor(ctx) {
     await key('n', 'KeyN');
     await click(0.2, 0.2);
     await click(0.4, 0.2);
-    const placed = { first: await pixelAt(ed, 0.2, 0.2), second: await pixelAt(ed, 0.4, 0.2), hint: await hint() };
+    // Above the digit: the circle's colour, whatever pixel the digit's stroke lands on.
+    const placed = { first: await pixelAt(ed, 0.2, 0.2, -10), second: await pixelAt(ed, 0.4, 0.2, -10), hint: await hint() };
     await ed.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'z', code: 'KeyZ', modifiers: 2, windowsVirtualKeyCode: 90 });
     await ed.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'z', code: 'KeyZ', modifiers: 2, windowsVirtualKeyCode: 90 });
-    const undone = { first: await pixelAt(ed, 0.2, 0.2), second: await pixelAt(ed, 0.4, 0.2), hint: await hint() };
+    const undone = { first: await pixelAt(ed, 0.2, 0.2, -10), second: await pixelAt(ed, 0.4, 0.2, -10), hint: await hint() };
     check(placed.first === '239,68,68' && placed.second === '239,68,68' && placed.hint === 'Click to place step 3'
       && undone.first === '239,68,68' && undone.second === '255,255,255' && undone.hint === 'Click to place step 2',
     '① places numbered circles; Undo takes the last one back, number and all', { placed, undone });
@@ -237,8 +254,86 @@ export async function checkImageEditor(ctx) {
     check(saved.clip === 'image/png 400x300' && saved.recent[0]?.kind === 'Edited',
       'saving copies the edited picture and keeps it in Recent captures', saved);
   } finally {
-    await ed.close().catch(() => { /* closed itself after saving */ });
+    await ed.close();
     await clearAll(ctx);
+  }
+}
+
+// 📱 All sizes: four full captures, at 1x, then a sheet. About 3 s a size.
+const SIZES_TIMEOUT_MS = 90_000;
+const SHEET_LANDS_MS = 10_000;
+const SIZES_PAGE = `<h1>Sizes</h1>
+<div id="wide" style="width:380px;height:40px;padding:0;background:#fc0">wide</div>
+<div id="clipbox" style="overflow:hidden"><div id="clipped" style="width:600px;height:20px">clipped</div></div>
+<div style="height:1600px">tall</div>`;
+
+export async function checkSizes(ctx) {
+  // Ask is on: All sizes saves to its folder all the same, five dialogs being no choice.
+  await ctx.ext.evaluate(`chrome.storage.sync.set({ screenshotSaveMode: 'ask', screenshotPrefix: 'e2e' })`);
+  await clearAll(ctx);
+  await clipboardReady(ctx);
+  try {
+    // A page laid out for phones; #wide (8 + 380 px) sticks out at 360 and fits at 390.
+    const before = await ctx.web.evaluate(`(() => {
+      document.head.insertAdjacentHTML('beforeend', '<meta name="viewport" content="width=device-width">');
+      document.body.innerHTML = ${JSON.stringify(SIZES_PAGE)};
+      window.scrollTo(0, 200);
+      return { w: innerWidth, y: scrollY, ua: navigator.userAgent };
+    })()`);
+    const files = ctx.browser.downloads();
+    const r = await ctx.ext.evaluate(`new Promise((res) => chrome.runtime.sendMessage({ type: 'TAKE_SCREENSHOT_SIZES', tabId: ${ctx.webTabId} }, (x) => res(x ?? null)))`, SIZES_TIMEOUT_MS);
+    const after = await ctx.web.evaluate(`({ w: innerWidth, y: scrollY, ua: navigator.userAgent, coarse: matchMedia('(pointer: coarse)').matches })`);
+    // The answer comes once each download has started: the sheet, saved last, may still be
+    // landing (a .crdownload is not listed) — wait for the five, a few seconds at most.
+    let added = [];
+    for (let waited = 0; waited <= SHEET_LANDS_MS; waited += POLL_MS) {
+      added = ctx.browser.downloads().filter((f) => !files.includes(f)).map((f) => f.split('\\').join('/')).sort();
+      if (added.length >= 5) break;
+      await sleep(POLL_MS);
+    }
+    const folders = new Set(added.map((f) => f.slice(0, f.lastIndexOf('/'))));
+    const names = added.map((f) => f.slice(f.lastIndexOf('/') + 1));
+    const sizes = Object.fromEntries(added.map((f) => [f.slice(f.lastIndexOf('/') + 1), pngSize(join(ctx.browser.downloadDir, f))]));
+
+    check(r?.success && r.sizes?.map((s) => s.width).join() === '360,390,820,1280'
+      && r.sizes[0].overflow?.culprit === 'div#wide' && r.sizes[0].overflow?.scrollWidth === 388
+      && r.sizes.slice(1).every((s) => s.overflow === null) && /⚠ 360 px: the page is 388 px wide \(div#wide\)/.test(r.note),
+    'only 360 px scrolls sideways, and #wide is what sticks out; a box that clips its content does not count', r);
+    check(folders.size === 1 && [...folders][0].includes('e2e_sizes_')
+      && names.join() === ['1280-desktop.png', '360-galaxy-s20.png', '390-iphone-14.png', '820-ipad.png', 'sheet.png'].join()
+      && sizes['360-galaxy-s20.png']?.width === 388 && sizes['390-iphone-14.png']?.width === 390
+      && sizes['820-ipad.png']?.width === 820 && sizes['1280-desktop.png']?.width === 1280
+      && sizes['360-galaxy-s20.png'].height >= 1600 && sizes['sheet.png']?.width > 388 + 390 + 820 + 1280,
+    'four pictures, each as wide as its page, and a sheet of them, in one folder — Ask on, nothing asked', { added, sizes });
+    const [newest] = await recentList(ctx);
+    check(newest?.kind === 'Sizes' && newest.id === r?.recentId && r?.copied
+      && (await clipboardImage(ctx)) === `image/png ${newest.w}x${newest.h}` && newest.w === sizes['sheet.png']?.width,
+    'the sheet goes into Recent captures and onto the clipboard', { newest, r });
+    // Not as wide as before: headless Edge narrows a page by a scrollbar's width once any
+    // debugger session has come and gone (a Full capture does it too) — but no size's width.
+    check(![360, 390, 820, 1280].includes(after.w) && after.w > 900 && after.y === before.y && after.ua === before.ua && !after.coarse,
+      'the page is given back: no width of a size, where it was scrolled, its user agent, no touch', { before, after });
+
+    // The popup's button: the result toast says the width.
+    const popup = await captureTab(ctx);
+    try {
+      await popup.evaluate(`document.getElementById('screenshotSizes').click()`);
+      // The page in front, as under a real popup: a hidden tab gets no animation frames.
+      await ctx.web.bringToFront();
+      let toast = '';
+      for (let waited = 0; !/Saved:|failed|playing/.test(toast) && waited < SIZES_TIMEOUT_MS; waited += POLL_MS) {
+        await sleep(POLL_MS);
+        toast = await popup.evaluate(`document.getElementById('toast').textContent`);
+      }
+      check(/Saved: e2e_sizes_.*\/sheet\.png — ⚠ 360 px: the page is 388 px wide \(div#wide\)/.test(toast)
+        && await popup.evaluate(`document.getElementById('toast').classList.contains('toast-warn')`),
+      "the popup's 📱 All sizes toasts the width that scrolls sideways", toast);
+    } finally {
+      await popup.close();
+    }
+  } finally {
+    await ctx.ext.evaluate(`chrome.storage.sync.set({ screenshotSaveMode: 'auto' })`);
+    await reloadTestPage(ctx);
   }
 }
 
@@ -247,4 +342,5 @@ export const CHECKS = [
   ['recent', 'Recent captures: listed, copied, removed', checkRecent],
   ['image-diff', 'Image Diff: sizes, drag, a box left out', checkImageDiff],
   ['image-editor', 'Image editor: step numbers, redact, spotlight, copy on save', checkImageEditor],
+  ['sizes', '📱 All sizes: four widths, the one that scrolls sideways, a sheet', checkSizes],
 ];

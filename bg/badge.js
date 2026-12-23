@@ -1,6 +1,6 @@
 /**
  * badge.js — the toolbar badge: what the worker is doing (REC, PICK, playback
- * progress, CSV row, sequence item, a paused failed action), then the last run's verdict.
+ * progress, CSV row, sequence item, a paused failed action, a run waiting before a step), then the last run's verdict.
  */
 
 import { state } from './state.js';
@@ -21,6 +21,8 @@ function badgeState() {
     // Paused on the failed-action prompt in the page, waiting for a click.
     return { text: '!', color: '#f59e0b' };
   }
+  // ⏸ Waiting before a step for ▶ Go on / ⤼ Step (playback/breakpoints.js).
+  if (state.playback.active && state.playback.halted) return { text: 'II', color: '#f59e0b' };
   if (state.csvPlayback.active) {
     const row   = state.csvPlayback.currentRow ?? 0;
     const total = state.csvPlayback.rows?.length ?? 0;

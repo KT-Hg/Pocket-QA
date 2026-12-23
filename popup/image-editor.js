@@ -1,5 +1,6 @@
 import { showToast } from './utils.js';
-import { ignoreLastError } from '../bg/last-error.js';
+import { addRecent } from '../shared/recent-captures.js';
+import { openImageEditor } from '../shared/open-dashboard.js';
 
 export function initImageEditor() {
   const openBtn   = document.getElementById('openImageEditor');
@@ -33,21 +34,24 @@ export function initImageEditor() {
     if (e.key === 'Escape' && isOpen()) { e.preventDefault(); closeModal(); }
   });
 
-  /* Reading the file is async, so two sources can fire before the first one
-   * resolves — two quick Ctrl+V presses used to open two maximized editor
-   * windows. One window per gesture; the flag is only cleared on failure,
-   * because success closes this popup anyway. */
+  /* The image joins Recent captures and opens in the editor (the dashboard's, or a
+   * maximized window: Settings → Screenshot), which edits a capture of that list.
+   * Keeping it is async, so two sources can fire before the first one resolves — two quick Ctrl+V presses used to open two
+   * editors. One per gesture; the flag is only cleared on failure, because
+   * success closes this popup anyway. A pasted image is named as captures are. */
   let launching = false;
 
   function launchEditor(file, sourceFileName = null) {
     if (launching) return;
     launching = true;
-    fileToDataUrl(file)
-      .then(dataUrl => {
+    chrome.storage.sync.get('screenshotPrefix')
+      .then(({ screenshotPrefix }) => addRecent({ blob: file, kind: 'Opened', name: sourceFileName || `${screenshotPrefix || 'screenshot'}.png` }))
+      .then(id => {
+        if (id == null) throw new Error('not kept');
         closeModal();
-        chrome.runtime.sendMessage({ type: 'OPEN_IMAGE_EDITOR', dataUrl, sourceFileName }, ignoreLastError);
-        window.close();
+        return openImageEditor(id);
       })
+      .then(() => window.close())
       .catch(() => {
         launching = false;
         showToast('Could not read that image', 'error');
@@ -122,13 +126,4 @@ export function initImageEditor() {
     }
     return null;
   }
-}
-
-function fileToDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = e => resolve(e.target.result);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
 }

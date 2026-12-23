@@ -1,0 +1,63 @@
+/*
+ * A dropdown drawn by the page, its list as wide as its box — on the selects
+ * shared/ui/select-fit.js marks data-fit="box" (Chrome 135+). Shared by the
+ * popup, the dashboard and the tool pages: only their --border / --primary.
+ *
+ * Shut, it looks like the native one: the picked option on one line, cut
+ * under the arrow (::after covers what runs past it), the same indent and
+ * the same chevron.
+ */
+select[data-fit="box"],
+select[data-fit="box"]::picker(select) {
+  appearance: base-select;
+}
+
+select[data-fit="box"] {
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+  text-indent: 4px;
+}
+select[data-fit="box"]::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: 26px;
+  background-color: inherit;
+}
+select[data-fit="box"]::picker-icon {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-end: 4px;
+  margin-block: auto;
+  inline-size: 10px;
+  block-size: 6px;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* The list: the box's width, a long option on as many lines as it needs. */
+select[data-fit="box"]::picker(select) {
+  inline-size: anchor-size(self-inline);
+  margin-block: 2px;
+  padding: 4px;
+  border: 1px solid var(--border, color-mix(in srgb, currentColor 25%, transparent));
+  border-radius: 8px;
+  background-color: inherit;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+}
+select[data-fit="box"] option {
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: normal;
+  text-indent: 0;
+}
+select[data-fit="box"] option::checkmark { display: none; }
+select[data-fit="box"] option:hover { background-color: color-mix(in srgb, currentColor 10%, transparent); }
+select[data-fit="box"] option:checked {
+  background-color: color-mix(in srgb, var(--primary, var(--accent, SelectedItem)) 25%, transparent);
+  font-weight: inherit;
+}

@@ -17,13 +17,14 @@ A Chrome Manifest V3 extension that records browser interactions and replays the
 | **Run result** | Every run ends with a verdict — ✓ Passed / ✗ Failed / ⚠ Test broken / ⏹ Stopped — in its notification, on the badge and on the popup's **Last run** card, with a **bug report** (Markdown + screenshot) to paste into an issue; the card also shows the scenario's last runs as dots (**Flaky?** / **Failing since …**) and 🩹 the steps whose locators no longer agree, with one click to take them again |
 | **Variables** | 4 types: Static, Random (alpha/numeric/alphanumeric/datetime, and test data: email, phone, full name, number between, date ± days, UUID), Pick, Fallback — `${varName}` substitution across selectors, values, URLs, and scripts |
 | **Upload File** | Inject local files into `<input type="file">` or drag-and-drop zones; supports multiple files and `${variable}` filenames |
-| **Screenshot** | Visible, full page, scroll (V/H), segment, element, whole OS window — with crop editor, standalone image editor, image diff, and watermark |
+| **Screenshot** | Visible, full page, scroll (V/H), segment, element, whole OS window, **📱 all sizes** (full page at phone, tablet and desktop widths, saying which one scrolls sideways) — with crop editor, standalone image editor, image diff, and watermark |
 | **Highlight** | Select text on any page to highlight it in 5 colours with notes; auto-restored on revisit, scoped by URL patterns |
 | **CSV Run** | Run a scenario once per row; export results to XLSX / HTML / ZIP with screenshots and a **Run Result** per row |
 | **SQL Test Cases** | English/Vietnamese. Parse a SELECT/INSERT/UPDATE/DELETE statement and derive a test case list — EP + BVA, decision table / MC-DC, NULL & 3-valued logic, JOIN cardinality, grouping and paging — with one panel for editing the sample values every case draws on, exported as CSV or JSON |
 | **API Tests** | Keep API requests in folders, send them (paste a cURL from DevTools), check the response — status, JSON path, header, body, time — with environments, values saved from a response (a login token) and auth set on a folder; run a folder one request at a time; Postman Collection v2.1 export (for Newman in CI) and import; results as CSV |
 | **DB Test Session** | Records every row changed through **Adminer** — edit form, grid edits, bulk delete, `INSERT`, and hand-written SQL — and rolls a whole test run back, with a preview of the exact SQL and a drift check per row. (Whole-table snapshots, backup tables and rollback after Playback are built but temporarily hidden.) |
 | **Export** | Scenario JSON, folder JSON, full backup/restore, JS Bookmarklet, Selenium Python (script or pytest), Playwright Test, Robot Framework, Selenium Java (TestNG) |
+| **Dashboard** | A full page (`dashboard.html`) over the same data as the popup: the suite at a glance, scenarios by folder, runs, schedules, captures with the image editor and diff, highlights, variables, Export code, API Tests, SQL Test Cases, DB sessions, settings and backup — with search (Ctrl K) |
 | **UI** | Dark/light theme, 5 drag-to-reorder tabs, collapsible cards, hotkeys |
 
 ---
@@ -51,6 +52,36 @@ Requires **Chrome 109 or newer**.
 5. Click **■ Stop** (in the popup or on the pill) → name and save the scenario; it stays selected, ready to play
 6. Add any further steps (hover, drag & drop, navigate, screenshot, upload…) with **Add Action**
 7. Click **▶ Play** to replay
+
+---
+
+## Dashboard
+
+The dashboard button at the right of the popup's status bar opens the dashboard, `dashboard.html`: a page of the
+extension, so it reads the popup's own storage and the Recent captures, and changes them through the service worker as
+the popup does. What needs a wide screen lives there; the popup keeps the quick actions. There is one dashboard tab: a
+button that opens it again brings that tab forward on the page it names. While scenarios are failing or broken, the
+dashboard button becomes a red pill with their count ("2 Failed"), the same count as the Overview and the sidebar's Runs;
+pressing it clears the pill until a scenario fails again. A scenario fails by its last run that was neither stopped nor
+a CSV run, as the [Run history](#run-history) reads it: a CSV run's failed rows show in Runs, never as a failing scenario.
+
+| Page | Route | What it shows |
+|---|---|---|
+| Overview | `#/overview` | The last run (the step it stopped at, a likely cause: a DB session never rolled back, an API request that failed), runs and pass rate over 7 days, every scenario's last 20 runs, today's schedules, recent captures and highlights |
+| Scenarios | `#/scenarios`, `#/scenarios/<id>` | Scenarios by folder; one scenario's actions, Run as, schedules and folder, and its Run history: its last 20 runs as dots (hover tells a run), the last 5 with what went wrong, a CSV run's rows and ✎ when the steps were edited before it; a dot or a run opens it on Runs. Play and Record ask which open tab to use, the web tab used last first. Import, export, rename, duplicate, move, delete |
+| Runs | `#/runs?scenario=<id>&run=<id>` | Every scenario's runs, by verdict, folder, scenario, how they started (Play, schedule, sequence, CSV, resume) and a search of the scenario or the failure. A run's verdict opens it under its row: its checks, a CSV run's rows, the failing step and why, Play again; CSV export of what is shown |
+| Schedules | `#/schedules` | Today's runs on a line, the schedules (on / off, add, edit, delete), the last CSV run row by row |
+| Captures | `#/captures` | Recent captures: copy, save again, edit, compare, remove; open an image, capture a tab |
+| Image editor · Image diff | `#/editor?capture=<id>` · `#/diff?a=<id>&b=<id>` | The editor (`editor.html` in a frame) on a capture; two captures compared (pink, drag, blink, side by side) |
+| Highlights | `#/highlights` | Highlights by page and colour, notes, URL patterns |
+| Variables | `#/variables` | The global variables, all four kinds, rename everywhere |
+| Export code | `#/export?scenario=<id>&lang=<js\|py\|pw\|rf\|java>` | The Export Code card and its preview (`export.html` in a frame) |
+| API tests · SQL test cases · DB sessions | `#/api?r=<id>` · `#/sql` · `#/db?s=<id>&change=<id>` | `apitest.html`, `sqltest.html` and `dbtest.html` in a frame (`?embed=1`). Opened on their own, these pages go to the dashboard |
+| Settings · Data & backup | `#/settings` · `#/data` | The popup's settings; storage used, backup, restore, clear |
+
+From the popup: **SQL Test Case Designer**, **API Tests** and **DB Test Session** open their dashboard pages; ✂ Edit
+on a recent capture, and an image opened or pasted in the popup's 🖼 Image Editor, open the dashboard's editor;
+**View** on the Adminer panel opens DB sessions on that session.
 
 ---
 
@@ -85,17 +116,17 @@ The popup has five tabs, reorderable by drag-and-drop. The last active tab is re
 (The tab was called **Data** until 1.0.29, and held the schedule and the CSV run too.)
 - Global variables table (`${varName}` → value); renaming a variable renames it in every scenario using it — see [Variable System](#variable-system)
 - **Export Code** — turn any saved scenario into a JS Bookmarklet, a Selenium Python script or pytest test, a Playwright Test spec, a Robot Framework test or a Selenium Java TestNG class
-- **SQL Test Case Designer** — opens `sqltest.html` in its own tab (see below)
-- **API Tests** — opens `apitest.html`: API requests in folders, checks, environments, Postman / cURL import (see below)
-- **DB Test Session** — opens `dbtest.html`: the changes recorded in Adminer and the SQL to undo them
+- **SQL Test Case Designer** — opens the dashboard's SQL test cases page (see below)
+- **API Tests** — opens the dashboard's API tests page: API requests in folders, checks, environments, Postman / cURL import (see below)
+- **DB Test Session** — opens the dashboard's DB sessions page: the changes recorded in Adminer and the SQL to undo them
 
 ### Capture
 - Screenshot: Visible, Full Page, Scroll (down / across), Segment (down / across), Element, Window — a line under the buttons says what each kind does. A Full Page capture starts from the top of the page and puts it back where it was afterwards, the zoom too
 - Crop/edit mode for all capture types
 - **Every capture is copied to the clipboard** as well as saved (paste it with Ctrl+V), with no setting for it (`bg/screenshot/after-capture.js`). Only a focused page in a secure context may write the clipboard: the popup copies when it is open (a Full or Scroll capture keeps it open), otherwise the captured page's content script does (`COPY_IMAGE`), the editor copies what it saves, and the window-capture page copies its frame (without the watermark). A page that cannot — `http://` other than localhost, no focus, `chrome://` — leaves the toast or notification saying "not copied", and Recent captures can still copy it. A run's Screenshot steps, CSV shots and failure pictures are not copied
-- **Recent captures** under the buttons: the last 20 captures or 50 MB, newest first, kept in IndexedDB on this computer (`shared/recent-captures.js`; not in Backup / Restore). A click on one: 📋 Copy, ✂ Edit, ⬇ Save again (as the Settings save captures), 🔍 Compare with… (then a second one: Image Diff opens on the two), 🗑 Remove; Clear forgets the list, the files stay
+- **Recent captures** under the buttons: the last 20 captures or 50 MB, newest first, kept in IndexedDB on this computer (`shared/recent-captures.js`; not in Backup / Restore). A click on one: 📋 Copy, ✂ Edit (in the dashboard's editor), ⬇ Save again (as the Settings save captures), 🔍 Compare with… (then a second one: Image Diff opens on the two), 🗑 Remove; Clear forgets the list, the files stay
 - **Image Diff** (pixel-level comparison, `shared/pixel-diff.js`): two files, or two Recent captures. Four ways to look — Pink (changed pixels in pink, the rest dimmed), ↔ Drag (A left of a line moved by dragging on the picture or with ← / →), ◑ Blink, ▥ Side by side. Pictures of two sizes are compared over the part they share, and a ⚠ line says so (the box can be unticked to count the rest as changed). **▭ Leave a box out**: boxes drawn on the picture (a clock, an ad) are left out of the count, and remembered for that pair of sizes (`diffIgnore_v1`, 20 pairs)
-- Standalone image editor for any image from the clipboard or a file. Its tools: crop, draw, rectangle, ellipse, arrow, text, blur, **① Step** (`N`: numbered circles, Undo takes the number back too), **▮ Redact** (`X`: a solid black box — blur only pixelates), **◎ Spotlight** (`S`: everything outside the box dimmed), rotate, flip. Undo keeps as many steps as fit in 400 MB (at least one): a 1000 × 40 000 full-page shot keeps 2, and the Undo button says so
+- 🖼 Image Editor: an image from the clipboard or a file joins Recent captures and opens in the dashboard's editor (`editor.html`, which the crop after a capture opens in a window too). Its tools: crop, draw, rectangle, ellipse, arrow, text, blur, **① Step** (`N`: numbered circles, Undo takes the number back too), **▮ Redact** (`X`: a solid black box — blur only pixelates), **◎ Spotlight** (`S`: everything outside the box dimmed), rotate, flip. Undo keeps as many steps as fit in 400 MB (at least one): a 1000 × 40 000 full-page shot keeps 2, and the Undo button says so
 
 ### Highlight
 - Select text on a page to highlight it in one of 5 colours (yellow, green, pink, blue, orange), with an optional note per highlight
@@ -326,6 +357,27 @@ A saved scenario's row number is a button (▶ on hover): **Play from #N**, **Pl
 a Resume does. A Read DOM or Screenshot → Variable step left out sets its variable only in a run, so when the part uses
 it the popup asks first, with **Play #k first** ticked (`prelude`). The run is kept as the Last run with `part`
 (“▶ #8–#9 only”, and in the bug report) and never in the run history. `popup/run/play-range.js`.
+
+### Pause before a step (⏸)
+
+The same menu has **● Pause before #N** (a red dot by the number) and, on a step with one, **○ Remove the pause at
+#N**. A run somebody started by hand — Play, Resume, a part — waits before that step, and stays the same run: one Last
+run, one line of history, its variables kept. The page's run panel and the popup's Now Playing turn amber, “paused
+before #N”, with **▶ Go on** (on to the next pause), **⤼ Step** (this step, then wait again) and **■ Stop**; the badge
+shows `II`. A sequence, a CSV run and a scheduled run never wait. A step switched off never pauses (⤼ Step goes on to
+the next one); a Retry or 🎯 Pick it on a failed step plays it again without pausing. A pause in another scenario a
+Switch plays counts by that scenario's numbers.
+
+While such a run plays, the run panel and Now Playing have **⏸ Pause** too: the step playing ends (“pausing…”), then
+the run waits before the next one as at a red dot — ▶ Go on, ⤼ Step, ■ Stop (`RUN_PAUSE`, `pauseNext()` in
+`bg/playback/breakpoints.js`). A sequence, a CSV run and a scheduled run have no Pause.
+
+The pauses are this machine's (`breakpoints`: `{ [scenarioId]: [0-based index, …] }` in `chrome.storage.local`), not
+part of the scenario, a backup or an export. Steps added, removed or dragged take their pauses along; Undo, Restore and
+Import do not. The checkpoint while a run waits is the step before, so a Resume after the worker restarts starts at the
+paused step and waits there again. A step edited in the popup while the run waits before it plays edited — unless steps
+were added, removed or moved meanwhile, or it is a Switch: then the run plays it as it was, and a notification says so.
+`RUN_GO_ON` / `RUN_STEP` (a page may send them only for the run on its tab); `bg/playback/breakpoints.js`.
 
 ### Run as (📱)
 
@@ -634,7 +686,7 @@ The limits that remain are listed in [docs/known-issues.md](docs/known-issues.md
 
 ## SQL Test Case Designer
 
-Opened from **Tools → Analyze a SQL query**, this is a standalone page (`sqltest.html`) that parses a SQL
+Opened from **Tools → Analyze a SQL query**, this is the dashboard's SQL page (`sqltest.html` in a frame) that parses a SQL
 statement and derives a numbered test case list from it. Nothing is sent anywhere — tokenising, parsing and
 generation all run locally in the page.
 
@@ -775,7 +827,7 @@ that each per-table CSV comes out square.
 
 ## API Tests
 
-Opened from **Tools → API Tests → Manage API tests**, a full-tab page (`apitest.html`) that keeps API requests in
+Opened from **Tools → API Tests → Manage API tests**, the dashboard's API page (`apitest.html` in a frame) that keeps API requests in
 folders, sends them and checks what comes back. Requests go out with `fetch` from the extension page, so CORS
 does not apply and the browser's cookies for the site go along (a request's **Settings** tab turns that off).
 Nothing runs on its own: a request is sent on **Send** or **Run**.
@@ -1120,6 +1172,12 @@ All hotkeys are configurable in the **Settings** tab and synced via `chrome.stor
 
 `content.js` is injected into **all frames**; recorded actions carry the originating `frameId` so playback targets the right frame.
 
+The dashboard is `dashboard.html` + `dashboard/`: `app.js` (the frame, the router, search), `store.js` (reads
+`chrome.storage` and the Recent captures, watches them, writes through the worker), `model.js` (pure: verdicts,
+streaks, schedules of the day, the search index; `tests/dashboard-model.test.mjs`) and one file per group of pages
+in `dashboard/views/`. API, SQL, DB, the editor and Export code are their own pages in a frame (`?embed=1`,
+`shared/ui/rail.js`; `export.html` + `popup/export/page.js`).
+
 The popup's Record & Play and Tools tabs start in `popup/main.js`, whose `initMain()` runs the parts in a fixed
 order: `popup/record/` (recording, the action form, the preview, the Switch builder), `popup/scenarios/` (list,
 save, folders, rename / delete, import / export, backup), `popup/run/` (playback, run list, schedules),
@@ -1163,7 +1221,7 @@ dbtools/{session,executor,rollback,panel,i18n}.js
 dbtest.html + dbtools/manager.js               the review-and-roll-back page (parts in dbtools/manager/)
 ```
 
-The service worker's only involvement is opening that page. Rollback is driven from the Adminer tab, because a
+The service worker's only involvement is opening the dashboard on that page (`shared/open-dashboard.js`). Rollback is driven from the Adminer tab, because a
 request from the extension's own origin is cross-site and would not carry Adminer's session cookie.
 
 ### System States
@@ -1241,6 +1299,7 @@ IndexedDB — FastRecorder_DbtoolsSnapshots (disk, no hard quota)
 | `lastRun` | `object` | The last Play or Resume: verdict, failures (the first with `url`, `at`, `loop`, `trace`), loops, `completed`, its actions as saved, and its 🩹 `notes` |
 | `lastRunShot` | `string` | That run's first-failure screenshot, a JPEG data URL; absent when it had none |
 | `lastRunDismissed` | `number` | The `endedAt` of the run whose Last run card × hid |
+| `breakpoints` | `object` | `{ [scenarioId]: [index, …] }`: the steps a run pauses before (0-based) — see [Pause before a step](#pause-before-a-step-) |
 | `runHistory` | `object` | `{ [scenarioId]: [entry, …] }`, oldest first, 20 per scenario: `how`, `status`, `startedAt`, `endedAt`, the first failure in short, `fp` (the actions' fingerprint), `rows` for a CSV run — see [Run history](#run-history) |
 | `hl_v1` | `Record<url, Highlight[]>` | Saved highlights, keyed by the *normalized* URL (a matching pattern, else the page URL minus any `#anchor`). Each entry keeps `srcUrl` — the page it was made on — so the whole store can be re-grouped when patterns change |
 | `hl_patterns_v1` | `string[]` | URL patterns grouping pages under one shared highlight set |
@@ -1287,7 +1346,7 @@ If all strategies fail, the system waits using `MutationObserver` up to the conf
 
 ## Screenshot Capture
 
-Seven capture modes — all support optional watermark overlay and crop/edit:
+Seven capture modes — all support optional watermark overlay and crop/edit — and 📱 All sizes, a Full capture at four widths:
 
 | Mode | Method | Notes |
 |---|---|---|
@@ -1297,6 +1356,27 @@ Seven capture modes — all support optional watermark overlay and crop/edit:
 | Segment V/H | CDP + user-marked range | Start → scroll → stop |
 | Element | CDP + `getBoundingClientRect` | Exact element bounds |
 | Window | `desktopCapture` + `getUserMedia` | A whole OS window, browser chrome and all |
+| 📱 All sizes | CDP + `setDeviceMetricsOverride` per size | Full page at 360, 390, 820, 1280 px, a sheet, which width scrolls sideways |
+
+### All sizes (📱)
+
+**📱 All sizes** (Capture → All → Sizes; `TAKE_SCREENSHOT_SIZES`, `bg/screenshot/sizes.js`) takes a Full capture of the
+page at each of four widths — 360 (Galaxy S20), 390 (iPhone 14), 820 (iPad) and 1280 (Desktop) — one after another,
+and saves them to one folder, `screenshots/<date>/<prefix>_sizes_<time>/`: `360-galaxy-s20.png`, … `1280-desktop.png`
+and `sheet.png`, the four side by side under their labels (`shared/capture-sizes.js` lays it out, at most 8 000 px a
+side). Each size is the Full capture with a `device` (`bg/screenshot/full-page.js`): once the debugger session is
+acknowledged the page is laid out as that device at 1x (`applyDevice` in `bg/cdp/run-session.js`, which 📱 Run as uses
+too: metrics, and for a phone or tablet its user agent and touch), then shot as any Full capture, and given back — the
+metrics cleared, the detach drops the rest. The page is not reloaded.
+
+At each size it checks for a **sideways scroll**: the page wider than its viewport (`overflowFn`,
+`bg/screenshot/page-scripts.js`), and the outermost element past the right edge that nothing clips — the one reaching
+furthest. The toast and the notification say it ("⚠ 360 px: the page is 388 px wide (div#wide)", or "no sideways scroll
+at 360, 390, 820, 1280 px"); on the sheet that picture has a red frame, a red line where the screen ends and a red box
+round what sticks out. A page with no viewport meta lays out 980 px wide at a phone size, as on a phone, and is not
+counted as too wide. The sheet goes into Recent captures (kind `Sizes`) and onto the clipboard; the four pictures do
+not. It is always saved without asking (five Save As dialogs otherwise), stops at a size that fails or is cancelled
+(Esc), and is refused while a run plays.
 
 ### Countdown before a visible capture
 
@@ -1391,7 +1471,7 @@ as well an editor, a terminal or a design tool.
 
 **Watermark** is applied in the service worker via `OffscreenCanvas` — supports `{url}` and `{datetime}` tokens, configurable font size.
 
-**Image Diff** tool compares two screenshots pixel-by-pixel with adjustable sensitivity threshold. A standalone **Image Editor** (`editor.html`, opened in a detached window) can crop and annotate any image from the clipboard or a file.
+**Image Diff** tool compares two screenshots pixel-by-pixel with adjustable sensitivity threshold. The **Image Editor** (`editor.html`) crops and annotates: in a detached window after a capture with crop, in the dashboard for a recent capture or an image from the clipboard or a file.
 
 ---
 

@@ -8,7 +8,7 @@ Bug và giới hạn đã thấy nhưng chưa sửa. Mỗi mục nên sửa ở 
 
 ## Còn lại sau đợt sửa review (2026-10)
 
-- **`content.js` có 2.829 dòng** (`wc -l`; 2.814 trước plan 23 — thêm 15 dòng cho 🎯 Pick it lúc chạy; từ 3.343; 2.273 trước khi thêm Element preview — 👁 và tên phần tử đã pick;
+- **`content.js` có 2.861 dòng** (`wc -l`; 2.854 trước nút ⏸ Pause của run panel; 2.846 trước plan 25 — thêm 8 dòng cho ▶ Go on / ⤼ Step của run panel; 2.814 trước plan 23 — thêm 15 dòng cho 🎯 Pick it lúc chạy; từ 3.343; 2.273 trước khi thêm Element preview — 👁 và tên phần tử đã pick;
   2.623 trước plan 22, thêm khoảng 70 dòng cho 🩹 `_locatorNote` và 120 dòng cho ✓ Check lúc ghi — menu của nó nằm ở
   `content-overlays.js`). Đợt plan 9 chuyển countdown, prompt khi action lỗi và thanh
   segment sang `content-overlays.js`, worker chỉ nạp khi cần (2.278 → 2.040), rồi thêm khoảng 100 dòng cho
@@ -95,8 +95,12 @@ Bug và giới hạn đã thấy nhưng chưa sửa. Mỗi mục nên sửa ở 
   Listener capture đặt ở `window` của trang vẫn thấy `pointerdown` / `mousedown` của cú bấm chọn; listener ở document
   trở xuống thì không.
 - **▶ Chạy một đoạn (plan 23):** chỉ hỏi về biến của Read DOM / Screenshot → Variable bị bỏ qua. Trạng thái khác mà các
-  bước trước tạo ra (đăng nhập, giỏ hàng, trang đang mở) thì không biết: trang phải đang ở đúng chỗ. Không có nút "Go on"
-  sau Play #1–#N: muốn đi tiếp thì Play from #N+1.
+  bước trước tạo ra (đăng nhập, giỏ hàng, trang đang mở) thì không biết: trang phải đang ở đúng chỗ. Play #1–#N vẫn kết
+  thúc run ở #N; muốn xem trang giữa chừng rồi đi tiếp trong cùng run thì dùng ● Pause before (plan 25).
+- **⏸ Điểm dừng (plan 25):** Undo, Restore, Import không dời điểm dừng (chèn / xoá / kéo bước thì có): chấm đỏ hiện
+  trên list, sai chỗ thì đặt lại. Thời gian dừng tính vào thời gian của run (Run history, thông báo). Sửa bước lúc đang
+  dừng: chỉ bước sắp chạy được đọc lại (mỗi lần dừng), không phải các bước sau; Switch thì không đọc lại. Điểm dừng
+  của scenario đã xoá còn lại trong `breakpoints` (vài byte). Ô "Step through" của ý tưởng không làm: ● ở #1 rồi ⤼ Step.
 - **🎯 Pick it (plan 23):** không có cho Drag & drop (hai phần tử), bước có Child Condition (selector là phần tử cha), Assert
   (Assert sai không dừng run) và bước không có phần tử. Locator có `${…}` bị thay bằng locator cố định của phần tử đã
   chọn (khung xác nhận nói trước). Thứ tự locator vẫn như lúc pick bằng form.
@@ -115,6 +119,13 @@ Bug và giới hạn đã thấy nhưng chưa sửa. Mỗi mục nên sửa ở 
   trong clipboard không có watermark (file đã lưu thì có).
 - **🖼 Recent captures (plan 24):** không nằm trong Backup / Restore (tới 50 MB ảnh). Ảnh chỉ ở máy này, trong IndexedDB
   của extension; gỡ extension là mất.
+- **📱 All sizes (plan 26):** trang không được tải lại ở mỗi cỡ. CSS (bề rộng, `hover`, `pointer`) đổi theo cỡ ngay,
+  nhưng trang chọn layout theo user agent lúc tải (server trả HTML khác cho điện thoại) thì vẫn giữ layout desktop —
+  với trang như vậy, dùng 📱 Run as và bước Screenshot full page. Ảnh chụp ở 1x (theo CSS px), không nét bằng 2x / 3x
+  của máy thật. Luôn lưu vào thư mục `<prefix>_sizes_<giờ>/`, kể cả khi bật "Ask where to save": nếu hỏi thì sẽ là năm
+  hộp Save As. Phần tử gây tràn ngang được tìm trong DOM thường, không tìm trong shadow root. Không chạy khi có run đang
+  chạy. Trong Edge headless (e2e), sau mỗi lần debugger tách khỏi tab thì trang hẹp đi bằng bề rộng một thanh cuộn
+  (1000 → 968 px); chụp Full cũng bị như vậy.
 - **🖍 Highlight vẽ bằng CSS Custom Highlight API (plan 24):** trang tự đổi chữ bên trong một đoạn đã tô thì Range co lại
   và highlight không hiện nữa (trang thì vẫn đúng); lần khôi phục sau tìm lại theo chữ đã lưu. Highlight chỉ có thể
   tô nền, màu chữ, gạch chân — không viền, không bo góc. Bấm vào chữ đã tô lúc **đang ghi** thì trang nhận click, không

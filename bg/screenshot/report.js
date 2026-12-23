@@ -32,7 +32,7 @@ export async function popupOpen(fromHotkey = false) {
 /**
  * Broadcast a capture result, and notify when no popup is open to toast it.
  *
- * @param {{error?: string, filename?: string, cropping?: boolean, cancelled?: boolean, partial?: boolean}} result
+ * @param {{error?: string, filename?: string, cropping?: boolean, cancelled?: boolean, partial?: boolean, note?: string}} result
  * @param {Object}  [opts]
  * @param {boolean} [opts.fromHotkey=false] — the popup is known to be closed (used only where getContexts is missing)
  * @param {string}  [opts.label='Screenshot'] — notification title prefix
@@ -49,7 +49,8 @@ export async function reportCaptureResult(result, { fromHotkey = false, label = 
   if (r.error) sendCaptureNotification(`${label} failed`, r.error, 'hotkey_capture');
   // `cropping` means the crop editor window just opened — that IS the feedback,
   // and the real save happens later inside the editor.
-  else if (!r.cropping) sendCaptureNotification(`${label} saved${r.partial ? ' (partial)' : ''}`, `${r.filename || 'Saved'}${copyNote(r)}`, 'hotkey_capture');
+  // `note`: what 📱 All sizes found (a width the page scrolls sideways at).
+  else if (!r.cropping) sendCaptureNotification(`${label} saved${r.partial ? ' (partial)' : ''}`, `${r.filename || 'Saved'}${r.note ? ` — ${r.note}` : ''}${copyNote(r)}`, 'hotkey_capture');
 }
 
 /**

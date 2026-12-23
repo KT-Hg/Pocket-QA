@@ -40,7 +40,9 @@ export function runWords(run) {
   if (run.env) head = `${head} · ${run.env}`;
   let counter = run.steps ? `step ${run.step}/${run.steps}` : '';
   if (run.waiting) counter = 'next…';
+  else if (run.halt) counter = `paused before #${run.step}`;
   else if (run.paused) counter = `step ${run.step} failed`;
+  else if (run.pausing) counter = 'pausing…';
   return { head, counter };
 }
 
@@ -58,7 +60,12 @@ export function runPanelState() {
     steps: p.totalActions || 0,
     loop: p.loopCurrent || 1,
     loops: p.loopTotal || 1,
-    paused: !!p.failPrompt,
+    // A failed step's prompt, or ⏸ waiting before a step (`halt`: ▶ Go on / ⤼ Step, playback/breakpoints.js).
+    paused: !!(p.failPrompt || p.halted),
+    ...(p.halted ? { halt: true } : {}),
+    // ⏸ Pause shows on a run that can wait (playback/breakpoints.js); `pausing`: clicked, its step still plays.
+    ...(p.canPause ? { canPause: true } : {}),
+    ...(p.pausing ? { pausing: true } : {}),
     // Between two CSV rows or sequence items: the next one has not started.
     waiting: !p.active,
     // Part of a scenario (PLAY_RANGE): { from, to }, 1-based.

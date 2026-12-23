@@ -12,8 +12,9 @@
 
 import { THEME_KEY } from '../shared/storage-keys.js';
 import '../shared/ui/calm-focus.js';
+import '../shared/ui/select-fit.js';
 import { initRail } from '../shared/ui/rail.js';
-import { STATE_KEY, emptyState, findFolder, moveCases, normalizeState } from './model.js';
+import { STATE_KEY, emptyState, findFolder, moveCases, normalizeState, select } from './model.js';
 import { el, toast } from './ui/dom.js';
 import { renderEditor } from './ui/editor.js';
 import { initEnvironments, renderEnvSelect } from './ui/environments.js';
@@ -83,6 +84,10 @@ function applyTheme(theme) {
 
 function start(saved) {
   app.state = normalizeState(saved);
+  // #case=<id>: a link to one request (the dashboard's #/api?r=<id>) opens it.
+  const asked = new URLSearchParams(location.hash.slice(1)).get('case');
+  const c = asked && app.state.cases.find((x) => x.id === asked);
+  if (c) app.state = select(app.state, { folderId: c.folderId, caseId: c.id });
   renderFolders(app);
   renderEnvSelect(app);
   renderList(app);

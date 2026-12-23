@@ -27,14 +27,24 @@ const RULES = [
     'tools/lib/smoke-pages.mjs', 'tools/e2e/changed.mjs'], []],
   // The runner and what every suite stands on.
   [['tools/e2e.mjs', 'tools/e2e/harness.mjs', 'tools/e2e/test-pages.mjs', 'tools/lib/'], ALL],
-  [['apicases/', 'apitest.html', 'css/apicases.css', 'shared/api-request.js', 'shared/api-response.js'], ['api']],
+  // The dashboard and the pages it shows in a frame.
+  [['dashboard.html', 'dashboard/', 'css/dashboard.css', 'export.html', 'css/export-page.css', 'shared/scenario-file.js',
+    'shared/open-dashboard.js', 'bg/handlers/dbtools.js'], ['dashboard']],
+  // The tool pages' rail: their redirect to the dashboard and the embedded look.
+  [['shared/ui/rail.js', 'css/tool-base.css'], ['api', 'pages', 'dashboard']],
+  // The dropdowns' list as wide as their box: every page with a <select>, the image editor's in capture.
+  [['shared/ui/select-fit.js', 'css/select-fit.css'], [...POPUP, 'api', 'pages', 'capture', 'dashboard']],
+  [['apicases/', 'apitest.html', 'css/apicases.css', 'shared/api-request.js', 'shared/api-response.js'], ['api', 'dashboard']],
   [['sqlcases/', 'sqltest.html', 'css/sqlcases.css'], ['pages']],
   [['content-highlight.js', 'popup/highlight.js', 'bg/handlers/highlight.js', 'shared/highlight-store.js',
     'css/popup/11-highlight.css', 'popup/scenarios/import-export.js'], ['pages']],
   // A capture and what follows it: the clipboard, Recent captures, Image Diff, the editor.
   [['bg/screenshot/', 'bg/screenshot.js', 'bg/handlers/capture.js', 'popup/capture/', 'popup/screenshots.js',
     'shared/recent-captures.js', 'shared/pixel-diff.js', 'editor.js', 'editor.html', 'css/editor.css',
-    'capture-window.js', 'capture-window.html', 'css/popup/08-capture.css'], ['locate', 'capture']],
+    'capture-window.js', 'capture-window.html', 'css/popup/08-capture.css', 'shared/capture-sizes.js', 'popup/image-editor.js'], ['locate', 'capture']],
+  // The debugger session a Run as run holds, and the device a capture lays a page out as
+  // (📱 All sizes): Run as (run), the CDP steps (locate), the captures (capture).
+  [['bg/cdp/run-session.js'], ['locate', 'run', 'capture']],
   [['popup/csv/', 'bg/handlers/csv.js', 'popup/lib/zip-writer.js'], ['csv', 'run']],
   [['popup/export/', 'popup/export-modal.js', 'popup/export-bookmarklet.js', 'popup/export-selenium.js',
     'popup/export-playwright.js', 'popup/export-robot.js', 'popup/export-java.js'], ['export', 'export-run']],
@@ -46,6 +56,9 @@ const RULES = [
   [['popup/record/picker.js', 'bg/handlers/picker.js'], ['editor', 'record']],
   // 📱 Run as under Loop: played and checked by the run suite (run-as).
   [['popup/scenarios/run-as.js'], ['run']],
+  // ⏸ Pauses: every step of a run started by hand goes through it; the run suite plays
+  // those and checks the pauses (breakpoint, pause-panel, run-panel).
+  [['bg/playback/breakpoints.js'], ['run']],
   [['popup/record/', 'popup/scenarios/', 'bg/handlers/folders.js', 'css/popup/02-action-list.css',
     'css/popup/04-lists-cards-forms.css', 'css/popup/12-switch-blocks.css'], ['editor', 'vars']],
   [['css/popup/07-switch-loop-csv.css'], ['editor', 'csv']],
@@ -53,7 +66,7 @@ const RULES = [
   [['popup/theme.js'], [...POPUP, 'pages']],
   [['popup.html', 'popup/main.js', 'popup/init.js', 'popup/dom.js', 'popup/utils.js', 'popup/connection.js',
     'popup/ui-state.js', 'popup/settings.js', 'popup/tab-activation.js', 'popup/notices.js', 'popup/update-banner.js',
-    'popup/ui/', 'popup/help/', 'popup/lib/', 'css/popup/'], POPUP],
+    'popup/ui/', 'popup/help/', 'popup/lib/', 'css/popup/'], [...POPUP, 'dashboard']],
 ];
 
 const matches = (rule, path) => (rule instanceof RegExp ? rule.test(path)

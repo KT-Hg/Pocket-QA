@@ -49,7 +49,7 @@ const API_PAGE_HELPERS = `
 `;
 
 export async function checkApiTests(ctx) {
-  const page = await ctx.browser.openPage(ctx.extUrl('apitest.html'), { width: 1400, height: 900 });
+  const page = await ctx.browser.openPage(ctx.extUrl('apitest.html?embed=1'), { width: 1400, height: 900 });
   const ev = (js) => page.evaluate(`(async () => { ${API_PAGE_HELPERS} ${js} })()`, 20_000);
   // The Tools tab's variables, put back afterwards: this check adds one.
   const dataVars = await ctx.ext.evaluate(`new Promise((r) => chrome.storage.local.get('variables', (x) => r(x.variables || null)))`);
@@ -158,7 +158,7 @@ export async function checkApiTests(ctx) {
 
 /** API Tests: two environments, a token login saves and the folder's Bearer auth sends, the other auth kinds. */
 export async function checkApiVars(ctx) {
-  const page = await ctx.browser.openPage(ctx.extUrl('apitest.html'), { width: 1400, height: 900 });
+  const page = await ctx.browser.openPage(ctx.extUrl('apitest.html?embed=1'), { width: 1400, height: 900 });
   const ev = (js) => page.evaluate(`(async () => { ${API_PAGE_HELPERS} ${js} })()`, 20_000);
   const other = ctx.base.replace('127.0.0.1', 'localhost');
   const kase = (id, name, method, path, more = {}) => ({
@@ -262,7 +262,7 @@ export async function checkApiVars(ctx) {
 
 /** API Tests: a folder run, asked first when it writes; Stop; Run selected; ▶ on a row; results kept. */
 export async function checkApiRun(ctx) {
-  const page = await ctx.browser.openPage(ctx.extUrl('apitest.html'), { width: 1400, height: 900 });
+  const page = await ctx.browser.openPage(ctx.extUrl('apitest.html?embed=1'), { width: 1400, height: 900 });
   const kase = (id, name, path, more = {}) => ({
     id, folderId: 'shop', name, method: 'GET', url: `\${e2eBase}${path}`, headers: '', bodyType: 'none', body: '',
     timeoutMs: 10_000, cookies: false, checks: [], extracts: [], auth: { type: 'inherit' }, ...more,
@@ -371,7 +371,7 @@ export async function checkApiRun(ctx) {
  * its requests go to before anything is added.
  */
 export async function checkApiPostman(ctx) {
-  const page = await ctx.browser.openPage(ctx.extUrl('apitest.html'), { width: 1400, height: 900 });
+  const page = await ctx.browser.openPage(ctx.extUrl('apitest.html?embed=1'), { width: 1400, height: 900 });
   const kase = (id, name, path, more = {}) => ({
     id, folderId: 'shop', name, method: 'GET', url: `\${e2eBase}${path}`, headers: '', bodyType: 'none', body: '',
     timeoutMs: 10_000, cookies: false, checks: [], extracts: [], auth: { type: 'inherit' }, ...more,

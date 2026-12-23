@@ -145,7 +145,7 @@ export function initCsvState() {
     setCsvState('running');
 
     // Persist CSV data so popup can restore session after reopen
-    chrome.storage.local.set({ csvSessionData: { headers: ui.csvParsed.headers, rows: ui.csvParsed.rows } });
+    chrome.storage.local.set({ csvSessionData: { headers: ui.csvParsed.headers, rows: ui.csvParsed.rows, fileName: ui.csvParsed.fileName } });
     // This run's results open the card once, on the first popup after it ends (csv-restore.js).
     chrome.storage.local.remove("csvDoneShown");
 

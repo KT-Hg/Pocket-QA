@@ -54,6 +54,7 @@
       <span class="status-progress" id="statusText"></span>
       <button id="activateTab" class="success" style="display:none;" title="Turn Pocket QA on for this tab: record, play and pick elements here">Turn on</button>
       <button id="deactivateTab" class="secondary" style="display:none;" title="Turn Pocket QA off on this tab (the page reloads). Your scenarios are kept.">Turn off</button>
+      <button class="icon-btn" id="openDashboard" title="Open the dashboard: scenarios, runs, captures and tools on a full page" aria-label="Open the dashboard"><svg class="dash-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="8" rx="1"/><rect x="4" y="16" width="6" height="4" rx="1"/><rect x="14" y="12" width="6" height="8" rx="1"/><rect x="14" y="4" width="6" height="4" rx="1"/></svg><span class="dash-n"></span></button>
       <button class="icon-btn" id="toggleTheme" title="Toggle theme" aria-label="Toggle dark or light theme"><span aria-hidden="true">🌙</span></button>
     </div>
     <!-- Now Playing: the run panel the page shows, in the popup (click for the mini panel) -->
@@ -62,6 +63,9 @@
       <span class="now-playing-name" id="nowPlayingName"></span>
       <span class="now-playing-step" id="nowPlayingStep"></span>
       <span class="chev chev--menu" id="nowPlayingCaret" aria-hidden="true">▾</span>
+      <button type="button" class="now-playing-go" id="nowPlayingGoOn" title="Play on to the next pause">▶ Go on</button>
+      <button type="button" class="secondary now-playing-go" id="nowPlayingStepOn" title="Play this step, then wait again">⤼ Step</button>
+      <button type="button" class="secondary now-playing-pause" id="nowPlayingPause" title="Pause before the next step (this one plays to its end)">⏸ Pause</button>
       <button type="button" class="danger now-playing-stop" id="nowPlayingStop" title="Stop the run">■ Stop</button>
       <span class="now-playing-track" aria-hidden="true"><span class="now-playing-fill" id="nowPlayingFill"></span></span>
     </div>
@@ -937,27 +941,27 @@
       <select id="exportCodeSelect" style="margin-bottom:10px;">
         <option value="">-- Select scenario --</option>
       </select>
-      <!-- Two by two, the description in the title (popup/export/code-card.js). -->
+      <!-- One per row; the full description is in the title (popup/export/code-card.js). -->
       <div class="export-code-grid">
         <button id="exportBookmarklet" class="export-code-btn export-code-js" data-desc="JS Bookmarklet: runs in the browser, from a bookmark">
           <span class="export-code-icon" aria-hidden="true">⚡</span>
-          <span class="export-code-name">JS Bookmarklet</span>
+          <span class="export-code-info"><span class="export-code-name">JS Bookmarklet</span><span class="export-code-desc">Runs from a bookmark</span></span>
         </button>
         <button id="exportSelenium" class="export-code-btn export-code-py" data-desc="Selenium Python: a script or a pytest test">
           <span class="export-code-icon" aria-hidden="true">🐍</span>
-          <span class="export-code-name">Selenium Python</span>
+          <span class="export-code-info"><span class="export-code-name">Selenium Python</span><span class="export-code-desc">Script or pytest test</span></span>
         </button>
         <button id="exportPlaywright" class="export-code-btn export-code-pw" data-desc="Playwright Test: a .spec.js for npx playwright test">
           <span class="export-code-icon" aria-hidden="true">🎭</span>
-          <span class="export-code-name">Playwright Test</span>
+          <span class="export-code-info"><span class="export-code-name">Playwright Test</span><span class="export-code-desc">A .spec.js test</span></span>
         </button>
         <button id="exportRobot" class="export-code-btn export-code-rf" data-desc="Robot Framework: a .robot test for robot, with SeleniumLibrary">
           <span class="export-code-icon" aria-hidden="true">🤖</span>
-          <span class="export-code-name">Robot Framework</span>
+          <span class="export-code-info"><span class="export-code-name">Robot Framework</span><span class="export-code-desc">A .robot test, SeleniumLibrary</span></span>
         </button>
         <button id="exportJava" class="export-code-btn export-code-java" data-desc="Selenium Java: a TestNG test class for mvn test">
           <span class="export-code-icon" aria-hidden="true">☕</span>
-          <span class="export-code-name">Selenium Java</span>
+          <span class="export-code-info"><span class="export-code-name">Selenium Java</span><span class="export-code-desc">A TestNG class for mvn test</span></span>
         </button>
       </div>
     </div>
@@ -975,7 +979,7 @@
           <span class="export-code-desc">EP/BVA, decision table, NULL, JOIN → CSV/JSON</span>
         </div>
       </button>
-      <p style="font-size:12px; color: var(--muted); margin:6px 0 0;">Opens in a full tab — test case tables need the width.</p>
+      <p style="font-size:12px; color: var(--muted); margin:6px 0 0;">Opens in the dashboard — test case tables need the width.</p>
     </div>
 
     <!-- API TESTS -->
@@ -1051,6 +1055,12 @@
             <button id="screenshotFull"     class="cap-save-btn" title="Capture full page">📄 Full</button>
             <button id="cropVisible"        class="cap-edit-btn" title="Capture visible viewport, then open the editor">✂ Page</button>
             <button id="cropFull"           class="cap-edit-btn" title="Capture full page, then open the editor">✂ Full</button>
+          </div>
+        </div>
+        <div class="capture-group-row">
+          <span class="capture-group-label">Sizes</span>
+          <div class="capture-btn-row">
+            <button id="screenshotSizes"    class="cap-save-btn" title="Full page at 360, 390, 820 and 1280 px wide, saved to one folder with a sheet of them side by side — and which width scrolls sideways">📱 All sizes</button>
           </div>
         </div>
         <div class="capture-group-row">
@@ -1418,6 +1428,17 @@
         Include capture type in filename
       </label>
       <span class="helper-text" id="screenshotNameHint">Format: {prefix}_{YYYY-MM-DD_HH-MM-SS}.png</span>
+
+      <div class="step-label step-label-divider-top">Open ✂ Edit in</div>
+      <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer; padding:3px 0;">
+        <input type="radio" name="editorOpenIn" value="dashboard" id="editorOpenInDashboard" style="width:auto; margin:0; cursor:pointer;" />
+        Dashboard page (a browser tab)
+      </label>
+      <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer; padding:3px 0;">
+        <input type="radio" name="editorOpenIn" value="window" id="editorOpenInWindow" style="width:auto; margin:0; cursor:pointer;" />
+        Maximized window
+      </label>
+      <span class="helper-text">For ✂ Edit on a recent capture and 🖼 Image Editor. The window closes once the picture is saved; ✕ Cancel or Esc closes it without saving.</span>
 
       <div class="step-label step-label-divider-top">Countdown</div>
       <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer; padding:3px 0;">

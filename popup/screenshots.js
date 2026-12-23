@@ -68,6 +68,7 @@ function _doCapture(msgType, tabId, crop) {
     TAKE_SCREENSHOT_FULL:     'Capturing full page…',
     TAKE_SCREENSHOT_SCROLL_V: 'Capturing vertical scroll…',
     TAKE_SCREENSHOT_SCROLL_H: 'Capturing horizontal scroll…',
+    TAKE_SCREENSHOT_SIZES:    'Capturing 4 sizes… (about 10 s)',
   };
   showToast(toastMap[msgType] || 'Capturing…', 'info');
   // Only errors here: every other outcome (saved, partial, cancelled, editor
@@ -140,6 +141,8 @@ export function initScreenshots() {
   document.getElementById('screenshotScrollH') ?.addEventListener('click', () => takeScreenshotWithCrop('TAKE_SCREENSHOT_SCROLL_H'));
   document.getElementById('cropScrollV')       ?.addEventListener('click', () => takeScreenshotWithCrop('TAKE_SCREENSHOT_SCROLL_V', true));
   document.getElementById('cropScrollH')       ?.addEventListener('click', () => takeScreenshotWithCrop('TAKE_SCREENSHOT_SCROLL_H', true));
+  // 📱 All sizes: Full at 360, 390, 820 and 1280 px and a sheet of them (bg/screenshot/sizes.js).
+  document.getElementById('screenshotSizes')   ?.addEventListener('click', () => takeScreenshotWithCrop('TAKE_SCREENSHOT_SIZES'));
 
   /* Segment capture buttons */
   document.getElementById('segmentScrollV')    ?.addEventListener('click', () => startSegmentCapture('vertical'));

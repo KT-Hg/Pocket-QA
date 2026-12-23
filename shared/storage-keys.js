@@ -28,3 +28,9 @@ export const LAST_RUN_SHOT_KEY = 'lastRunShot';
 
 /** The last runs of each scenario, { [scenarioId]: [entry, …] } oldest first (shared/run-history.js; the Last run card's dots). */
 export const RUN_HISTORY_KEY = 'runHistory';
+
+/**
+ * ⏸ The steps a run pauses before, { [scenarioId]: [0-based index, …] } (popup/run/play-range.js
+ * writes, bg/playback/breakpoints.js reads). This machine's only: not in a scenario, a backup or an export.
+ */
+export const BREAKPOINTS_KEY = 'breakpoints';

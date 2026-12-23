@@ -11,6 +11,9 @@
  */
 
 export const MAX_SHOTS = 20;
+/** Told when the list changes, for the dashboard: the worker keeps the captures, the page shows them. */
+export const RECENT_CHANNEL = 'pqa-recent-captures';
+const changed = () => { if (typeof BroadcastChannel !== 'undefined') new BroadcastChannel(RECENT_CHANNEL).postMessage('changed'); };
 export const MAX_BYTES = 50 * 1024 * 1024;
 // Thumbnails show the top of the picture at 4:3, so a full-page shot is still a picture.
 const THUMB_W = 240;
@@ -86,6 +89,7 @@ export async function addRecent({ blob, kind, name = '' }) {
   const all = await listRecent();
   const drop = pickEvictions(all);
   if (drop.length) await inStore('readwrite', (s) => { drop.forEach((d) => s.delete(d)); });
+  changed();
   return id;
 }
 
@@ -100,12 +104,14 @@ export async function getRecent(id) {
   return (await inStore('readonly', (s) => s.get(id))) || null;
 }
 
-export function removeRecent(id) {
-  return inStore('readwrite', (s) => s.delete(id));
+export async function removeRecent(id) {
+  await inStore('readwrite', (s) => s.delete(id));
+  changed();
 }
 
-export function clearRecent() {
-  return inStore('readwrite', (s) => s.clear());
+export async function clearRecent() {
+  await inStore('readwrite', (s) => s.clear());
+  changed();
 }
 
 /** A Blob as a data: URL, for the editor and the image diff. */

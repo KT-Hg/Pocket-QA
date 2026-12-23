@@ -4,15 +4,20 @@ Dành cho tester manual, kỹ sư QA, lập trình viên và đội sản phẩm
 
 
 ▸ GHI VÀ PHÁT LẠI TRONG VÀI GIÂY
-• Bấm Ghi, thao tác trên trang như bình thường, bấm Dừng: các cú click và nội dung nhập trở thành một kịch bản test được lưu lại
+• Bấm Ghi, thao tác trên trang như bình thường, bấm Dừng: các cú click và nội dung nhập trở thành một kịch bản test được lưu lại, mỗi bước mang tên ô nhập hoặc nút bấm của nó
+• Trong lúc ghi, thanh "● Recording" luôn hiện trên trang; ✓ Check (hoặc Alt + click) thêm bước kiểm tra từ phần tử bạn chỉ vào: văn bản, giá trị, đang hiển thị, hoặc URL
 • Phát lại một kịch bản, chạy nhiều kịch bản nối tiếp, lặp N lần, hoặc hẹn giờ chạy (một lần hay hằng ngày)
+• Chỉ chạy một phần kịch bản: từ bước N, tới bước N, hoặc riêng bước đó
+• Tạm dừng trước một bước bất kỳ (hoặc bấm ⏸ Pause khi kịch bản đang chạy), rồi chạy tiếp, chạy từng bước một hoặc dừng hẳn
+• Chạy như trên điện thoại hoặc máy tính bảng, với mạng Fast 4G, 3G, Slow 3G hoặc không có mạng
+• Khi ghi và khi phát lại đều đi theo tab mới mà trang mở ra, và quay về khi tab đó đóng
 • Chạy được trong iframe và tự chạy tiếp sau khi trang tải lại
 • Hoàn tác / làm lại khi chỉnh sửa, sắp xếp kịch bản theo thư mục, đổi tên, nhân bản và kéo thả để đổi thứ tự bước
 
 
-▸ 17 LOẠI THAO TÁC
+▸ 18 LOẠI THAO TÁC
 • Click, nhập liệu, rê chuột, kéo thả, mở dropdown gốc của trình duyệt, kể cả chọn mục theo vị trí hoặc ngẫu nhiên, ngay cả trong danh sách dài dạng ảo hóa (virtualised)
-• Mở URL, chờ, hoặc chạy JavaScript của riêng bạn
+• Mở URL, chờ, chạy JavaScript của riêng bạn, hoặc chuyển sang tab mà trang vừa mở rồi quay về
 • Tải file lên ô chọn file và vùng kéo thả
 • Đọc văn bản, giá trị hoặc thuộc tính trên trang vào biến
 • Chụp màn hình vùng đang xem, toàn trang hoặc một phần tử trong lúc chạy
@@ -24,7 +29,8 @@ Dành cho tester manual, kỹ sư QA, lập trình viên và đội sản phẩm
 • 12 kiểu kiểm tra có sẵn: phần tử tồn tại / không tồn tại / hiển thị / bị ẩn, văn bản hoặc giá trị bằng / chứa, URL chứa / bằng, có class, có thuộc tính
 • Condition: bỏ qua các bước tiếp theo khi điều kiện sai
 • Switch: dựa trên giá trị của biến để chạy kịch bản khác, nhảy tới bước khác, hoặc chỉ chạy nhóm bước khớp với giá trị
-• Biến dạng ${tên} dùng được trong selector, giá trị, URL và script: Cố định, Ngẫu nhiên (chữ, số, chữ và số, ngày giờ), Chọn từ danh sách, hoặc Dự phòng
+• Biến dạng ${tên} dùng được trong selector, giá trị, URL và script: Cố định, Ngẫu nhiên, Chọn từ danh sách, hoặc Dự phòng
+• Dữ liệu test ngẫu nhiên: chữ và số, email, số điện thoại, họ tên, một số trong khoảng, ngày cách hôm nay N ngày, UUID; code xuất ra cũng sinh theo đúng quy tắc đó
 • Biến toàn cục dùng chung cho mọi kịch bản
 
 
@@ -34,12 +40,25 @@ Dành cho tester manual, kỹ sư QA, lập trình viên và đội sản phẩm
 • Mỗi lần chạy kết thúc bằng một kết luận: ✓ Đạt, ✗ Lỗi (ứng dụng sai), ⚠ Test hỏng (một bước không chạy được), ⏹ Đã dừng
 • Xem kết quả qua thông báo, biểu tượng trên thanh công cụ và thẻ Lần chạy gần nhất, mỗi lỗi một dòng, ví dụ: Expected text "Saved", got "Error"
 • Một cú click tạo báo cáo lỗi dạng Markdown gồm URL trang, trình duyệt và hệ điều hành, các bước tái hiện lỗi và ảnh chụp màn hình. Giá trị đã nhập và mật khẩu được ẩn đi, trừ khi bạn chọn hiển thị
+• Lịch sử chạy: các lần chạy gần nhất của mỗi kịch bản hiện thành chấm, kèm "Flaky?" khi test lỗi rồi lại đạt mà không sửa gì, hoặc "Failing since …" khi test bắt đầu hỏng
+• Bước không tìm thấy phần tử có thể sửa ngay khi đang chạy: chọn lại (Pick it) trên trang và lần chạy đi tiếp
+• Kiểm tra locator: liệt kê các bước có locator dự phòng không còn trỏ cùng một phần tử, cập nhật chỉ một cú click
+
+
+▸ DASHBOARD: MỌI THỨ TRÊN MỘT TRANG
+• Nút dashboard trên popup mở một trang đầy đủ với toàn bộ dữ liệu của Pocket QA: tổng quan, kịch bản theo thư mục, các lần chạy, lịch chạy, ảnh chụp, phần tô sáng, biến và cài đặt
+• Trang Tổng quan (Overview) chỉ ra kịch bản lỗi lâu nhất và nguyên nhân có thể: một phiên cơ sở dữ liệu đã thay đổi dữ liệu mà chưa hoàn tác, hoặc một request API bị lỗi
+• Tỉ lệ đạt và số lần chạy trong 7 ngày qua, 20 lần chạy gần nhất của mỗi kịch bản, lịch chạy hôm nay và số lần chạy mỗi ngày
+• Khi có kịch bản đang lỗi, nút dashboard trên popup chuyển thành nhãn đỏ kèm số lượng, ví dụ "2 Failed", tự ẩn khi bạn mở dashboard xem
+• Kiểm thử API, test case SQL, phiên cơ sở dữ liệu, trình chỉnh sửa ảnh và xuất code đều mở trong dashboard
+• Tìm kịch bản, ảnh chụp, phần tô sáng, biến và request API bằng Ctrl K
 
 
 ▸ KIỂM THỬ THEO DỮ LIỆU VỚI CSV
 • Chạy một kịch bản cho từng dòng của file CSV; dòng tiêu đề là tên các biến
 • Mỗi dòng có kết quả riêng và danh sách các bước bị lỗi
 • Xuất kết quả ra Excel (XLSX) hoặc HTML kèm hình ảnh, hoặc file ZIP với thư mục ảnh chụp cho từng dòng
+• File HTML là một trang báo cáo xem được offline: tỉ lệ đạt, lỗi theo từng bước, lọc theo kết quả, theo bước, theo từ khoá hoặc giá trị một cột; mở một dòng để xem lỗi và ảnh chụp của dòng đó
 
 
 ▸ XUẤT RA CODE
@@ -54,8 +73,10 @@ Ngoài ra còn xuất / nhập kịch bản và thư mục dạng JSON, sao lưu
 
 ▸ CHỤP MÀN HÌNH VÀ CÔNG CỤ ẢNH
 • Chụp vùng đang xem, toàn trang, chụp cuộn (dọc / ngang), chụp theo đoạn, một phần tử hoặc cả một cửa sổ
-• Cắt và chỉnh sửa mọi ảnh chụp; trình chỉnh sửa ảnh riêng mở ảnh từ clipboard hoặc từ file
-• So sánh hai ảnh chụp đến từng điểm ảnh
+• 📱 All sizes: chụp toàn trang ở độ rộng điện thoại, máy tính bảng và máy tính, cho biết độ rộng nào bị cuộn ngang
+• Mọi ảnh chụp đều được chép vào clipboard và giữ trong Recent captures: chép lại, sửa, lưu lại hoặc so sánh
+• Cắt và chỉnh sửa mọi ảnh chụp: mũi tên, khung, chữ, làm mờ, số thứ tự bước, che kín và làm nổi; trình chỉnh sửa ảnh riêng mở ảnh từ clipboard hoặc từ file
+• So sánh hai ảnh chụp đến từng điểm ảnh: tô hồng chỗ khác, kéo đường chia, nháy qua lại hoặc đặt cạnh nhau, kể cả khi hai ảnh khác cỡ
 • Watermark và tiền tố tên file tùy chọn
 
 
@@ -71,6 +92,13 @@ Ngoài ra còn xuất / nhập kịch bản và thư mục dạng JSON, sao lưu
 • Kỹ thuật: phân vùng tương đương và phân tích giá trị biên, bảng quyết định và MC/DC, NULL và logic ba giá trị, số lượng bản ghi khi JOIN, nhóm và phân trang
 • Chỉnh dữ liệu mẫu trong một bảng và xuất test case ra CSV hoặc JSON
 • Hiểu cú pháp MySQL, PostgreSQL và SQL Server; mọi xử lý đều chạy ngay trên trang
+
+
+▸ KIỂM THỬ API
+• Lưu request API theo thư mục, gửi đi và kiểm tra kết quả trả về: status, đường dẫn JSON, header, nội dung body và thời gian phản hồi
+• Dán lệnh cURL từ DevTools hoặc nhập Postman collection; xuất ngược ra Postman để chạy trong CI bằng Newman
+• Môi trường (Dev, Staging…) với biến ${...}; lưu token từ một response rồi dùng cho request kế tiếp
+• Auth Bearer, Basic hoặc API key đặt một lần trên thư mục; chạy cả thư mục và nhận ✓ Passed / ✗ Failed / ⚠ Broken cho từng request
 
 
 ▸ PHIÊN KIỂM THỬ CƠ SỞ DỮ LIỆU VỚI ADMINER
@@ -98,7 +126,7 @@ Pocket QA không cần tài khoản và không có analytics hay theo dõi ngư�
 
 
 ▸ VÌ SAO CẦN CÁC QUYỀN NÀY
-• Truy cập mọi trang web: để ghi và phát lại test trên trang bạn chọn kiểm thử
+• Truy cập mọi trang web: để ghi và phát lại test trên trang bạn chọn kiểm thử, và để gửi các request API bạn viết
 • Debugger: để click tin cậy trên dropdown gốc, chụp toàn trang và chụp phần tử, tải file lên và chạy script của bạn. Khi đang dùng, Chrome hiện một thanh thông báo extension đang gỡ lỗi trình duyệt; điều này là bình thường
 • Tabs, scripting và windows: để chạy từng bước đúng tab, đúng frame và mở các cửa sổ chỉnh sửa
 • Storage: để lưu kịch bản và cài đặt trên máy của bạn
@@ -110,9 +138,9 @@ Pocket QA không cần tài khoản và không có analytics hay theo dõi ngư�
 
 ▸ BẮT ĐẦU
 1. Mở trang cần kiểm thử và bấm biểu tượng Pocket QA
-2. Bấm Activate, rồi Start Recording
+2. Bấm Start Recording (bật Pocket QA cho tab khi được hỏi)
 3. Click và nhập liệu như bình thường, sau đó bấm Stop và đặt tên kịch bản
-4. Thêm bước kiểm tra bằng Add Action → Assert
+4. Thêm bước kiểm tra bằng ✓ Check trong lúc ghi, hoặc Add Manual Action → Assert
 5. Bấm Play và xem kết quả
 
 

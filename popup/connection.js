@@ -19,7 +19,7 @@ let _panelOpen = false;
 let _csvDoneActive = false;
 let _csvDoneTimeout = null;
 
-function _setNowPlaying(show, { icon = '▶', name = '', step = '', pct = 0, paused = false } = {}) {
+function _setNowPlaying(show, { icon = '▶', name = '', step = '', pct = 0, paused = false, halt = false, canPause = false, pausing = false } = {}) {
   const bar      = document.getElementById('nowPlayingBar');
   const iconEl   = document.getElementById('nowPlayingIcon');
   const nameEl   = document.getElementById('nowPlayingName');
@@ -36,6 +36,10 @@ function _setNowPlaying(show, { icon = '▶', name = '', step = '', pct = 0, pau
   bar.style.display = '';
   if (thinBar) thinBar.style.display = 'none'; // hidden — step shown in Now Playing bar
   bar.classList.toggle('paused', paused);
+  bar.classList.toggle('halt', halt); // ⏸ waiting before a step: ▶ Go on / ⤼ Step show
+  bar.classList.toggle('can-pause', canPause); // ⏸ Pause shows
+  const pauseBtn = document.getElementById('nowPlayingPause');
+  if (pauseBtn) { pauseBtn.disabled = pausing; pauseBtn.textContent = pausing ? '⏸ Pausing…' : '⏸ Pause'; }
   if (iconEl) iconEl.textContent = icon;
   if (nameEl) nameEl.textContent = name;
   if (stepEl) stepEl.textContent = step;
@@ -47,9 +51,12 @@ function _setNowPlaying(show, { icon = '▶', name = '', step = '', pct = 0, pau
 function _showRun(run, fallback) {
   if (!run) { _setNowPlaying(true, fallback); return; }
   let icon = '▶';
-  if (run.paused) icon = '⏸';
+  if (run.paused || run.pausing) icon = '⏸';
   else if (run.waiting) icon = '⏳';
-  _setNowPlaying(true, { icon, name: run.head, step: run.counter, pct: run.pct, paused: run.paused });
+  _setNowPlaying(true, {
+    icon, name: run.head, step: run.counter, pct: run.pct, paused: run.paused || !!run.pausing, halt: !!run.halt,
+    canPause: !!run.canPause && !run.paused, pausing: !!run.pausing,
+  });
 }
 
 function _setPanelOpen(open) {
@@ -301,6 +308,14 @@ if (_statusIndicator) {
 document.getElementById('nowPlayingBar')?.addEventListener('click', () => {
   _setPanelOpen(!_panelOpen);
 });
+
+// ⏸ Pause a run, and one waiting before a step goes on, as from the page panel's buttons (bg/playback/breakpoints.js).
+for (const [id, type] of [['nowPlayingPause', 'RUN_PAUSE'], ['nowPlayingGoOn', 'RUN_GO_ON'], ['nowPlayingStepOn', 'RUN_STEP']]) {
+  document.getElementById(id)?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    chrome.runtime.sendMessage({ type });
+  });
+}
 
 // The mini panel's Stop and the run line's own (as the page panel's): the run ends, whatever kind.
 for (const id of ['pbPanelStop', 'nowPlayingStop']) {

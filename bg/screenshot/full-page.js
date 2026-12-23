@@ -6,8 +6,9 @@
  *   resetZoomTo100       full / scroll captures are measured and taken at 100 %
  *   clearLeftoverTiling  undo what an interrupted capture may have left
  *   attachDebugger       (cdp.js) detach a stale session, attach
- *   prepareForCapture    let the session settle, hide the scrollbar and our overlays,
- *                        pin sticky elements in the flow, load lazy images and frames
+ *   prepareForCapture    let the session settle, lay the page out at a size (📱 All sizes),
+ *                        hide the scrollbar and our overlays, pin sticky elements in
+ *                        the flow, load lazy images and frames
  *   measureViewport      (cdp.js) the real viewport and page size
  *   captureOnce          regions within the limit and with no frame in them: one CDP shot
  *   captureTiles         larger ones, or ones with a frame (a YouTube embed): tile by tile …
@@ -21,12 +22,12 @@ import { tabMsg } from '../tabs.js';
 import { uint8ToBase64 } from './base64.js';
 import { CaptureCancelled, cancelledCaptures } from './cancel.js';
 import { attachDebugger, cdpRaf, measureViewport, DETACH_SETTLE_MS, RAF_TIMEOUT_MS, TILE_SETTLE_MS } from './cdp.js';
-import { detachUnlessHeld } from '../cdp/run-session.js';
+import { applyDevice, detachUnlessHeld } from '../cdp/run-session.js';
 import { openCropUI } from './crop.js';
 import { downloadDataUrl } from './download.js';
 import { buildDateFolder, buildScreenshotFilename, typeTagEnabled } from './filename.js';
 import {
-  CDP_FRAME_RECTS, CDP_HIDE_EXT_OVERLAYS, CDP_HIDE_SCROLLBAR, CDP_PIN_STICKY, CDP_RESTORE_LAZY, CDP_SHOW_EXT_OVERLAYS,
+  CDP_FRAME_RECTS, CDP_HIDE_EXT_OVERLAYS, CDP_HIDE_SCROLLBAR, CDP_OVERFLOW, CDP_PIN_STICKY, CDP_RESTORE_LAZY, CDP_SHOW_EXT_OVERLAYS,
   CDP_SHOW_FIXED, CDP_SHOW_SCROLLBAR, CDP_UNPIN_STICKY, cdpEval, cdpLoadLazy, cdpValue, restorePageDom, scriptingExec,
 } from './page-scripts.js';
 import { queueScreenshot } from './queue.js';
@@ -74,7 +75,10 @@ const FRAME_TILE_SETTLE_MS = 300;
  * @param {boolean} options.skipDownload    - Capture without saving.
  * @param {object|null} options.segmentClip - {x,y,width,height} clip rect for segment capture.
  * @param {string|null} options.segmentDir  - "vertical" | "horizontal" | "elem" for segment suffix.
- * @returns {Promise<{success?: boolean, filename?: string, base64?: string, error?: string}>}
+ * @param {object|null} options.device      - lay the page out as this device or desktop size first,
+ *                                            at 1x (📱 All sizes, screenshot/sizes.js); the result then
+ *                                            says whether it is wider than the screen (`overflow`).
+ * @returns {Promise<{success?: boolean, filename?: string, base64?: string, error?: string, overflow?: object|null}>}
  */
 export function takeFullPageScreenshot(tabId, options = {}) {
   return queueScreenshot(tabId, () => _takeFullPageScreenshot(tabId, options));
@@ -82,7 +86,7 @@ export function takeFullPageScreenshot(tabId, options = {}) {
 
 async function _takeFullPageScreenshot(tabId, {
   saveMode, prefix, requestedFilename, crop = false, scrollDir = 'full', returnBase64 = false,
-  skipDownload = false, segmentClip = null, segmentDir = null,
+  skipDownload = false, segmentClip = null, segmentDir = null, device = null,
 }) {
   const suffixMap = { full: '_full', vertical: '_scrollV', horizontal: '_scrollH', segV: '_segV', segH: '_segH', elem: '_elem' };
   const effectiveDir = segmentClip ? segmentKind(segmentDir) : scrollDir;
@@ -122,7 +126,9 @@ async function _takeFullPageScreenshot(tabId, {
   const dims = await tabMsg(tabId, { type: 'GET_PAGE_DIMENSIONS' });
   if (!dims || dims.failed) return { error: 'Could not get page dimensions' };
 
-  const { viewportWidth, viewportHeight, scrollX, scrollY, devicePixelRatio: dpr = 1 } = dims;
+  const { viewportWidth, viewportHeight, scrollX, scrollY, devicePixelRatio: pageDpr = 1 } = dims;
+  // A size is laid out at 1x; the page's own ratio, read before that, is the desktop's.
+  const dpr = device ? 1 : pageDpr;
   // Mutable: the full content size from the content script is only a fallback. Once the
   // debugger is attached we replace it with CDP's own Page.getLayoutMetrics value, which
   // is authoritative and zoom-safe (see below).
@@ -132,7 +138,7 @@ async function _takeFullPageScreenshot(tabId, {
     await attachDebugger(tabId);
     // A segment's clip was drawn on the page as it is: loading lazy content now
     // could move what it points at, so only full and scroll captures load it.
-    await prepareForCapture(tabId, effectiveDir, _checkCancel, { loadLazy: !segmentClip });
+    await prepareForCapture(tabId, effectiveDir, _checkCancel, { loadLazy: !segmentClip, device });
 
     // Authoritative full-page size, straight from CDP. The content-script
     // window.scrollHeight/innerWidth read earlier can lag the zoom reset, so a zoomed
@@ -150,6 +156,8 @@ async function _takeFullPageScreenshot(tabId, {
     // blank band at each row seam. cssVisualViewport is the true visible box.
     const view = await measureViewport(tabId, viewportWidth, viewportHeight);
     const { vpW, vpH } = view;
+    // At a size: is the page wider than that screen, and what sticks out (overflowFn).
+    const overflow = device ? await cdpValue(tabId, CDP_OVERFLOW, null) : null;
     // Authoritative full-page box (segment captures supply their own clip instead).
     if (!segmentClip && view.content) {
       fullWidth  = view.content.width;
@@ -218,6 +226,7 @@ async function _takeFullPageScreenshot(tabId, {
     }
     const r = { success: true, filename };
     if (partialCapture) r.partial = true;
+    if (device) r.overflow = overflow;
     if (returnBase64) r.base64 = dataUrl.replace(/^data:image\/[^;]+;base64,/, '');
     return r;
 
@@ -302,12 +311,20 @@ async function clearLeftoverTiling(tabId) {
  * Wait for the browser to acknowledge the new debugger session before sending
  * commands. Sending commands immediately after attach can silently fail on
  * slow machines or when the tab is mid-navigation.
- * Then hide the scrollbar and our own overlays; a full capture also starts from
- * the top, untransformed.
+ * Then lay the page out as `device` (at 1x; restoreAfterCapture clears it and the
+ * detach drops its user agent and touch), hide the scrollbar and our own overlays;
+ * a full capture also starts from the top, untransformed.
  */
-async function prepareForCapture(tabId, effectiveDir, _checkCancel, { loadLazy = true } = {}) {
+async function prepareForCapture(tabId, effectiveDir, _checkCancel, { loadLazy = true, device = null } = {}) {
   await new Promise(r => setTimeout(r, ATTACH_ACK_MS));
   _checkCancel();
+  if (device) {
+    // The scrollbar goes first: one still there when the page becomes a phone's leaves
+    // its width (17 px) in the page's, and a page too wide reads, and is shot, wider still.
+    await cdpEval(tabId, CDP_HIDE_SCROLLBAR);
+    await cdpRaf(tabId);
+    await applyDevice(tabId, device, 1);
+  }
 
   // NOTE: we deliberately do NOT call Emulation.setDeviceMetricsOverride here.
   // The override establishes its own emulated viewport, but it does NOT cancel the
@@ -318,6 +335,8 @@ async function prepareForCapture(tabId, effectiveDir, _checkCancel, { loadLazy =
   // its own, so the override was never needed. Capturing at the page's natural
   // devicePixelRatio keeps the clip math and the rendered pixels in agreement at any
   // zoom — the same approach the element-capture path uses successfully.
+  // 📱 All sizes does set one (applyDevice above) — on purpose, and after the zoom
+  // was reset to 100 %, so nothing compounds.
 
   await new Promise((resolve, reject) => {
     chrome.debugger.sendCommand({ tabId }, 'Runtime.evaluate', {

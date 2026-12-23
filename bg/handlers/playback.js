@@ -12,6 +12,7 @@ import { fromExtensionPage } from '../sender.js';
 import { startPlayRange, startPlayback, startPlaybackFromCheckpoint, startSequence } from '../playback.js';
 import { runPanelState } from '../run-panel.js';
 import { markStopped } from '../run-state.js';
+import { goOn, pauseNext } from '../playback/breakpoints.js';
 
 export const playbackHandlers = {
   // The popup was opened: the last run's verdict is on its Last run card now,
@@ -63,8 +64,10 @@ export const playbackHandlers = {
   },
 
   /* --- Playback dispatch --- */
+  // request.tabId: the tab the dashboard picked (it is the active tab itself); the popup
+  // sends none and the run takes the active tab. Only extension pages may send this.
   START_PLAYBACK_SCENARIO(request, sender, sendResponse) {
-    startPlayback(request.scenarioId, request.loopCount || 1, request.loopDelay || 0);
+    startPlayback(request.scenarioId, request.loopCount || 1, request.loopDelay || 0, request.tabId || null);
     sendResponse({ started: true });
     return;
   },
@@ -121,4 +124,30 @@ export const playbackHandlers = {
     sendResponse({ stopped: true });
     return;
   },
+
+  /**
+   * ⏸ A run waiting before a step (playback/breakpoints.js) goes on: ▶ Go on to the
+   * next pause, ⤼ Step to the step after this one. From the run panel or the popup;
+   * from a web page, only the run playing on that page — as STOP_RUN.
+   */
+  RUN_GO_ON(request, sender, sendResponse) {
+    sendResponse({ ok: _goOnFrom(sender, 'go') });
+    return;
+  },
+
+  RUN_STEP(request, sender, sendResponse) {
+    sendResponse({ ok: _goOnFrom(sender, 'step') });
+    return;
+  },
+
+  /** ⏸ Pause: the run playing now waits before its next step (playback/breakpoints.js pauseNext). */
+  RUN_PAUSE(request, sender, sendResponse) {
+    sendResponse({ ok: _goOnFrom(sender, 'pause') });
+    return;
+  },
 };
+
+function _goOnFrom(sender, choice) {
+  if (!fromExtensionPage(sender) && sender.tab?.id !== state.playback.tabId) return false;
+  return choice === 'pause' ? pauseNext() : goOn(choice);
+}

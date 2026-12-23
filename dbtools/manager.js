@@ -17,6 +17,7 @@
 
 import { THEME_KEY } from '../shared/storage-keys.js';
 import { initRail } from '../shared/ui/rail.js';
+import '../shared/ui/select-fit.js';
 import { getLang, setLang, t } from './i18n.js';
 import { cleanup, exportJson, exportSql, openSettings, redoSelected, removeSession, rename, rollbackSelected, toggleOpen } from './manager/actions.js';
 import { render, renderRail } from './manager/render.js';

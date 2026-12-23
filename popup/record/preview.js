@@ -673,7 +673,7 @@ function createActionListItem(a, i, scenarioId, view = null) {
 
   // A saved scenario's number is ▶: play from / to / only this step (run/play-range.js).
   const place = e?.chain.length ? _placeOf(e.chain, view.actions) : "";
-  const playTip = scenarioId ? `Play from here, up to here or only this step — Shift+click another number: the steps between` : "";
+  const playTip = scenarioId ? `Play from here, up to here or only this step, or pause before it — Shift+click another number: the steps between` : "";
   // A row in a Switch block keeps its place as the tooltip; aria-label says what a click does.
   const indexTitle = place || playTip;
   const indexAttrs = (indexTitle ? ` title="${escHtml(indexTitle)}"` : "")

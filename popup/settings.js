@@ -1,7 +1,7 @@
 import { showToast } from './utils.js';
 import { computeLockState, evaluateRemoteConfig } from '../shared/update-lock.js';
 
-const DEFAULT_HOTKEYS = {
+export const DEFAULT_HOTKEYS = {
   startRecord:       'Alt+R',
   stopRecord:        'Alt+S',
   screenshot:        'Alt+P',
@@ -61,7 +61,9 @@ function loadScreenshotSettings() {
     if (sliderFS) { sliderFS.value = fontSize; updateRangeFill(sliderFS); }
     if (numFS) numFS.value = fontSize;
   });
-  chrome.storage.sync.get(['screenshotSaveMode', 'screenshotPrefix', 'screenshotTypeInName', 'segScrollSpeedV', 'segScrollSpeedH'], (res) => {
+  chrome.storage.sync.get(['screenshotSaveMode', 'screenshotPrefix', 'screenshotTypeInName', 'segScrollSpeedV', 'segScrollSpeedH', 'editorOpenIn'], (res) => {
+    const editorRadio = document.getElementById(res.editorOpenIn === 'dashboard' ? 'editorOpenInDashboard' : 'editorOpenInWindow');
+    if (editorRadio) editorRadio.checked = true;
     const mode   = res.screenshotSaveMode || 'auto';
     const prefix = res.screenshotPrefix   || 'screenshot';
     // Absent means "never configured" — keep the type tag that older versions always wrote.
@@ -89,7 +91,7 @@ function loadScreenshotSettings() {
 }
 
 // Modifier-only keypresses (e.g. just Alt) return '' — no non-modifier key is pushed.
-function formatKeyEvent(e) {
+export function formatKeyEvent(e) {
   const parts = [];
   if (e.ctrlKey)  parts.push('Ctrl');
   if (e.altKey)   parts.push('Alt');
@@ -282,6 +284,7 @@ export function initSettings() {
   /* --- Save screenshot settings --- */
   document.getElementById('saveScreenshotSettings')?.addEventListener('click', () => {
     const mode   = document.querySelector('input[name="screenshotSaveMode"]:checked')?.value || 'auto';
+    const editorOpenIn = document.querySelector('input[name="editorOpenIn"]:checked')?.value || 'window';
     const prefix = document.getElementById('screenshotPrefix')?.value?.trim() || 'screenshot';
     const typeInName = !!document.getElementById('screenshotTypeInName')?.checked;
     const speedV = Math.min(10, Math.max(0.1, parseFloat(document.getElementById('segScrollSpeedVNum')?.value) || 2));
@@ -292,7 +295,7 @@ export function initSettings() {
     const countdownEnabled  = !!document.getElementById('screenshotCountdownEnabled')?.checked;
     const countdownSeconds  = parseInt(document.getElementById('screenshotCountdownSeconds')?.value, 10) || 3;
     chrome.storage.local.set({ watermarkEnabled, watermarkFormat, watermarkFontSize, screenshotCountdownEnabled: countdownEnabled, screenshotCountdownSeconds: countdownSeconds });
-    chrome.storage.sync.set({ screenshotSaveMode: mode, screenshotPrefix: prefix, screenshotTypeInName: typeInName, segScrollSpeedV: speedV, segScrollSpeedH: speedH }, () => {
+    chrome.storage.sync.set({ screenshotSaveMode: mode, screenshotPrefix: prefix, screenshotTypeInName: typeInName, segScrollSpeedV: speedV, segScrollSpeedH: speedH, editorOpenIn }, () => {
       const btn = document.getElementById('saveScreenshotSettings');
       if (btn) {
         btn.textContent = 'Saved';

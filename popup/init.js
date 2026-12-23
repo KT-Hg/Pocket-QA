@@ -8,6 +8,9 @@
  */
 
 import { initTheme } from './theme.js';
+import { openDashboard } from '../shared/open-dashboard.js';
+import { buildModel } from '../dashboard/model.js';
+import { RUN_HISTORY_KEY } from '../shared/storage-keys.js';
 // Starts the status bar's poll when it loads; kept second, where it always loaded.
 import './connection.js';
 import { initScreenshots } from './screenshots.js';
@@ -25,6 +28,7 @@ import { initHighlight } from './highlight.js';
 import { TABLE_COPIES } from '../dbtools/features.js';
 import { initUpdateBanner } from './update-banner.js';
 import '../shared/ui/calm-focus.js';
+import '../shared/ui/select-fit.js';
 
 /**
  * Keep a spacer div below the sticky header the same height as the header.
@@ -64,39 +68,43 @@ function initCaptureTabs() {
   });
 }
 
+/** A button that opens the dashboard on one of its pages (one dashboard tab, shared/open-dashboard.js). */
+function initPageButton(buttonId, route) {
+  document.getElementById(buttonId)?.addEventListener('click', () => openDashboard(route).then(() => window.close()));
+}
+
+/** When the dashboard button was last pressed (ms): failures that ended before it have been seen. */
+const DASH_SEEN_KEY = 'dashFailSeenAt';
+
 /**
- * Wire a button that opens one of the extension's full pages in its own tab.
- *
- * Both of these pages are tables too wide for a 480px popup. An already-open
- * instance is focused instead of duplicated — each page keeps state in storage
- * (the unsaved query text, the changeset being reviewed), and a second tab
- * would silently compete with the first over the same key.
+ * The dashboard button: an icon while no scenario fails; a pill with "N Failed" while
+ * some do, counted by the dashboard's own model so it matches the Overview. Pressing it
+ * clears the pill until a scenario fails again.
  */
-function initPageButton(buttonId, page) {
-  const btn = document.getElementById(buttonId);
+function initDashboardCount() {
+  const btn = document.getElementById('openDashboard');
   if (!btn) return;
-  const url = chrome.runtime.getURL(page);
-  btn.addEventListener('click', () => {
-    // Matched without the query or hash: a page opened on one session
-    // (`dbtest.html?session=…`) is still the page, and a second copy of it is
-    // not what the button is for.
-    chrome.tabs.query({}, (tabs) => {
-      const existing = (tabs || []).find((t) => t.url && t.url.split(/[?#]/)[0] === url);
-      if (existing) {
-        chrome.tabs.update(existing.id, { active: true });
-        chrome.windows.update(existing.windowId, { focused: true });
-      } else {
-        chrome.tabs.create({ url });
-      }
-      window.close();
-    });
-  });
+  const idle = btn.title;
+  const paint = ({ scenarios, [RUN_HISTORY_KEY]: runHistory, [DASH_SEEN_KEY]: seen = 0 }) => {
+    const n = buildModel({ scenarios, runHistory }).failing.filter((s) => s.v.end > seen).length;
+    const what = `${n} scenario${n === 1 ? '' : 's'} failed or broken`;
+    btn.classList.toggle('failing', n > 0);
+    btn.querySelector('.dash-n').textContent = n ? `${n} Failed` : '';
+    btn.title = n ? `${what} — open the dashboard` : idle;
+    btn.setAttribute('aria-label', n ? `Open the dashboard, ${what}` : 'Open the dashboard');
+  };
+  const load = () => chrome.storage.local.get(['scenarios', RUN_HISTORY_KEY, DASH_SEEN_KEY], paint);
+  load();
+  btn.addEventListener('click', () => chrome.storage.local.set({ [DASH_SEEN_KEY]: Date.now() }));
+  chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && (c.scenarios || c[RUN_HISTORY_KEY] || c[DASH_SEEN_KEY])) load(); });
 }
 
 function initFullPages() {
-  initPageButton('openSqlCases', 'sqltest.html');
-  initPageButton('openApiCases', 'apitest.html');
-  initPageButton('openDbTools', 'dbtest.html');
+  initPageButton('openDashboard', '/overview');
+  initDashboardCount();
+  initPageButton('openSqlCases', '/sql');
+  initPageButton('openApiCases', '/api');
+  initPageButton('openDbTools', '/db');
   initDbGuardToggle();
   initDbStatus();
 }
@@ -220,8 +228,7 @@ function initDbGuardToggle() {
       const guard = settings.guard || {};
       if (box.checked && !guard.key) {
         box.checked = false;
-        chrome.tabs.create({ url: chrome.runtime.getURL('dbtest.html?settings=1') });
-        window.close();
+        openDashboard('/db?settings=1').then(() => window.close());
         return;
       }
       write({ guard: { ...guard, enabled: box.checked } });
@@ -237,10 +244,21 @@ function initTabs() {
     return [...tabNav.querySelectorAll('.tab-btn')];
   }
 
+  // Every panel scrolls in the one body scroller, so without this the next tab
+  // opened at the previous tab's scroll offset. Each tab keeps its own.
+  const scrollByTab = {};
+
   function switchTab(tabId) {
+    const prev = document.body.dataset.activeTab;
+    if (prev) scrollByTab[prev] = document.body.scrollTop || window.scrollY || 0;
     getTabBtns().forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
     tabPanels.forEach(p => p.classList.toggle('active', p.id === tabId));
     document.body.dataset.activeTab = tabId;
+    if (prev !== tabId) {
+      const y = scrollByTab[tabId] || 0;
+      document.body.scrollTop = y;
+      window.scrollTo(0, y);
+    }
     chrome.storage.local.set({ lastTab: tabId });
     if (tabId === 'tabSettings') reloadSettings();
   }

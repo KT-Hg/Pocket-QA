@@ -684,16 +684,16 @@ export async function checkExportFormats(ctx) {
     check(downloads.every((d) => d === '⬇ Download'), 'each export\'s Download button reads "⬇ Download"', downloads);
     check(labels[3] === 'e2e_export_formats.robot' && labels[4] === 'E2eExportFormatsTest.java',
       'Robot Framework opens a <name>.robot file, Selenium Java a <Name>Test.java holding that class', labels);
-    // Two by two, every button the same size; the last, alone on its row, in the middle.
+    // One per row, the card's full width, each name on one line.
     const box = await popup.evaluate(`(() => {
       const grid = document.querySelector('.export-code-grid').getBoundingClientRect();
-      const rs = [...document.querySelectorAll('.export-code-grid > button')].map((el) => el.getBoundingClientRect());
-      const last = rs[rs.length - 1];
-      return { widths: rs.map((r) => Math.round(r.width)), rows: [...new Set(rs.map((r) => Math.round(r.top)))].length,
-        offCentre: last.left + last.width / 2 - (grid.left + grid.width / 2) };
+      const bs = [...document.querySelectorAll('.export-code-grid > button')];
+      const rs = bs.map((el) => el.getBoundingClientRect());
+      return { widths: rs.map((r) => Math.round(r.width)), grid: Math.round(grid.width), rows: [...new Set(rs.map((r) => Math.round(r.top)))].length,
+        nameLines: bs.map((b) => Math.round(b.querySelector('.export-code-name').getBoundingClientRect().height)) };
     })()`);
-    check(box.rows === 3 && Math.max(...box.widths) - Math.min(...box.widths) <= 1 && Math.abs(box.offCentre) <= 1,
-      'the five buttons sit two by two, all one size, the last in the middle of its row', box);
+    check(box.rows === 5 && box.widths.every((w) => Math.abs(w - box.grid) <= 1) && box.nameLines.every((h) => h < 20),
+      'the five buttons sit one per row, the card\'s full width, each name on one line', box);
   } finally {
     await popup.close();
   }

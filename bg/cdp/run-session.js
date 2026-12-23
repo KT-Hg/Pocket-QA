@@ -24,17 +24,26 @@ const _send = (tabId, method, params = {}) => new Promise((resolve) => {
   });
 });
 
+/**
+ * `device` (a DEVICES entry, or a desktop size: `desktop: true`) on `tabId`, whose
+ * session is attached, drawn at `scale` device pixels per CSS px. A phone or tablet
+ * also gets its user agent and touch; a desktop size only its metrics. A Run as run
+ * and 📱 All sizes (screenshot/full-page.js) both come here.
+ */
+export async function applyDevice(tabId, device, scale = device.dpr) {
+  await _send(tabId, 'Emulation.setDeviceMetricsOverride', {
+    width: device.width, height: device.height, deviceScaleFactor: scale, mobile: !device.desktop,
+    screenWidth: device.width, screenHeight: device.height,
+  });
+  if (device.desktop) return;
+  await _send(tabId, 'Emulation.setUserAgentOverride', { userAgent: device.ua });
+  await _send(tabId, 'Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+}
+
 /** The device and network of `runAs` on `tabId`, whose session is attached. */
 async function _apply(tabId, runAs) {
   const device = DEVICES[runAs.device];
-  if (device) {
-    await _send(tabId, 'Emulation.setDeviceMetricsOverride', {
-      width: device.width, height: device.height, deviceScaleFactor: device.dpr, mobile: true,
-      screenWidth: device.width, screenHeight: device.height,
-    });
-    await _send(tabId, 'Emulation.setUserAgentOverride', { userAgent: device.ua });
-    await _send(tabId, 'Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  }
+  if (device) await applyDevice(tabId, device);
   const net = NETWORKS[runAs.network];
   if (net) {
     await _send(tabId, 'Network.enable');

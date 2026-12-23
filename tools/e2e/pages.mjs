@@ -29,7 +29,7 @@ export async function checkSqlLang(ctx) {
   const title = (page) => page.evaluate(`({ title: document.querySelector('.topbar-title').textContent.trim(),
     lang: document.documentElement.lang, button: document.getElementById('langLabel').textContent })`);
   await ctx.ext.evaluate(`chrome.storage.local.remove('sqlCasesLang')`);
-  const page = await ctx.browser.openPage(ctx.extUrl('sqltest.html'), { width: 1200, height: 800 });
+  const page = await ctx.browser.openPage(ctx.extUrl('sqltest.html?embed=1'), { width: 1200, height: 800 });
   try {
     await sleep(POPUP_SETTLE_MS);
     const first = await title(page);

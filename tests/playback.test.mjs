@@ -1413,6 +1413,188 @@ test('▶ a part starting inside a Switch block case finishes that case, then go
   assert.deepEqual(partHits['part: inside a Switch block case'].order, ['#B', '#E']);
 });
 
+// ── ⏸ pause before a step (bg/playback/breakpoints.js) ──────────────────────
+// The popup's row-number menu keeps pauses in storage.local.breakpoints
+// ({ scenarioId: [0-based index, …] }). Play, Resume and a part wait before such
+// a step for ▶ Go on (RUN_GO_ON), ⤼ Step (RUN_STEP: one step, then wait again) or
+// ■ Stop — and stay one run. A sequence, a CSV run and a scheduled run never wait.
+const bpHits = {};
+const setBreaks = (all) => new Promise((r) => chrome.storage.local.set({ breakpoints: all }, r));
+const POPUP_SENDER = { url: 'chrome-extension://testextensionid/popup.html' };
+const OTHER_PAGE = { tab: { id: 2 }, url: 'https://example.com/other' };
+const bpPage = (step) => {
+  const hits = bpHits[step] = { order: [], pauses: [], history: (fake.data.local.runHistory?.bp || []).length };
+  for (const sel of ['#b1', '#b2', '#b3', '#b4', '#b5', '#n1', '#n2', '#n3']) page[sel] = () => { hits.order.push(sel); return {}; };
+  return hits;
+};
+// Answers the pauses in turn: each time the run waits, notes before which step,
+// what has played and the checkpoint, then sends the next answer. None left: noted only.
+const answerPauses = (hits, answers) => {
+  let ticks = 0;
+  const tick = () => {
+    if (++ticks > 120) return;
+    if (state.playback.halted) {
+      hits.pauses.push({
+        before: state.playback.actionIndex + 1, scenario: state.playback.scenarioName,
+        played: hits.order.join(' '), checkpoint: fake.data.local.playbackCheckpoint?.actionIndex ?? null,
+      });
+      // Another tab's page cannot make it go on (the run panel's buttons are on the run's tab).
+      if (hits.pauses.length === 1) playbackHandlers.RUN_GO_ON({}, OTHER_PAGE, (r) => { hits.otherTab = r; });
+      let a = answers.shift();
+      if (typeof a === 'function') a = a(); // something done while it waits, then the answer
+      if (!a) return;
+      if (a === 'go') playbackHandlers.RUN_GO_ON({}, POPUP_SENDER, () => {});
+      else if (a === 'step') playbackHandlers.RUN_STEP({}, POPUP_SENDER, () => {});
+      else playbackHandlers.STOP_RUN({}, { tab: { id: 1 }, url: 'https://example.com/start' }, () => {});
+    }
+    setTimeout(tick, 1_000);
+  };
+  setTimeout(tick, 1_000);
+};
+const bpRun = (step, breaks, answers, start) => async () => {
+  await setBreaks(breaks);
+  const hits = bpPage(step);
+  answerPauses(hits, answers);
+  await start();
+  hits.lastRun = JSON.parse(JSON.stringify(fake.data.local.lastRun ?? null));
+  hits.historyAfter = (fake.data.local.runHistory?.bp || []).length;
+  return hits;
+};
+Object.assign(fake.data.local.scenarios, {
+  bp: { name: 'Bp', actions: [hover('#b1'), hover('#b2'), hover('#b3'), hover('#b4'), hover('#b5')] },
+  bpFail: { name: 'BpFail', actions: [hover('#b1'), { type: 'click', selector: '#bfail' }, hover('#b3')] },
+  bpDis: { name: 'BpDis', actions: [hover('#b1'), hover('#b2', { disabled: true }), hover('#b3')] },
+  bpOuter: { name: 'BpOuter', actions: [
+    hover('#b1'), { type: 'switch', switchVar: '', cases: [{ value: '__default__', scenarioId: 'bpInner', scenarioName: 'BpInner' }] }, hover('#b5'),
+  ] },
+  bpInner: { name: 'BpInner', actions: [hover('#n1'), hover('#n2'), hover('#n3')] },
+  bpEdit: { name: 'BpEdit', actions: [hover('#b1'), hover('#b2'), hover('#b3'), hover('#b4')] },
+  bpGrow: { name: 'BpGrow', actions: [hover('#b1'), hover('#b2'), hover('#b3'), hover('#b4')] },
+  bpDrag: { name: 'BpDrag', actions: [hover('#b1'), hover('#b2'), hover('#b3'), hover('#b4')] },
+});
+await run('pause: before #3, Step, Go on', bpRun('pause: before #3, Step, Go on', { bp: [2] }, ['step', 'go'], () => startPlayback('bp')));
+await run('pause: ■ Stop on the page while paused', bpRun('pause: ■ Stop on the page while paused', { bp: [1] }, ['stop'], () => startPlayback('bp')));
+await run('pause: Retry plays the step again without pausing', bpRun('pause: Retry plays the step again without pausing', { bpFail: [1] }, ['go'], () => {
+  page['#bfail'] = [{ failed: true, error: 'Nope' }, {}];
+  choices = ['retry'];
+  return startPlayback('bpFail');
+}));
+await run('pause: Step over a step switched off', bpRun('pause: Step over a step switched off', { bpDis: [0, 1] }, ['step', 'go'], () => startPlayback('bpDis')));
+await run('pause: in another scenario a Switch plays, at its number', bpRun('pause: in another scenario a Switch plays, at its number', { bpInner: [1] }, ['go'], () => startPlayback('bpOuter')));
+await run('pause: Resume waits at the step it resumes from', bpRun('pause: Resume waits at the step it resumes from', { bp: [2] }, ['go'], () => startPlaybackFromCheckpoint('bp', 2, 1)));
+await run('pause: a part waits too', bpRun('pause: a part waits too', { bp: [2] }, ['go'], () => startPlayRange('bp', 2, 4)));
+// While it waits, #3 is edited in the popup: ▶ Go on plays it edited. A step added
+// meanwhile: the run plays the steps as they were, and says so.
+const editSaved = (id, change) => () => { change(fake.data.local.scenarios[id].actions); return 'go'; };
+await run('pause: a step edited while paused plays edited', bpRun('pause: a step edited while paused plays edited', { bpEdit: [2] },
+  [editSaved('bpEdit', (a) => { a[2] = hover('#n3'); })], () => startPlayback('bpEdit')));
+await run('pause: steps added while paused: played as they were', bpRun('pause: steps added while paused: played as they were', { bpGrow: [2] },
+  [editSaved('bpGrow', (a) => { a.splice(2, 1, hover('#n2'), hover('#n3')); })], () => startPlayback('bpGrow')));
+await run('pause: never in a sequence', bpRun('pause: never in a sequence', { bp: [0, 2] }, [], () => startSequence([{ id: 'bp', delay: 0 }])));
+await run('pause: never in a CSV run', bpRun('pause: never in a CSV run', { bp: [0, 2] }, [], () => startCsvPlayback('bp', [{ user: 'a' }], 0)));
+await run('pause: never in a scheduled run', bpRun('pause: never in a scheduled run', { bp: [0, 2] }, [], () => startPlayback('bp', 1, 0, null, 'schedule')));
+// ⏸ Pause (RUN_PAUSE: the run panel's, Now Playing's) clicked while #2 plays — from
+// another tab's page first, then twice from the popup.
+const PAUSE_STEP = 'pause: ⏸ Pause while a step plays';
+const PAUSE_SEQ = 'pause: ⏸ Pause is not taken in a sequence';
+const pauseOn = (step, sel) => {
+  const hits = bpHits[step];
+  page[sel] = () => {
+    hits.order.push(sel);
+    playbackHandlers.RUN_PAUSE({}, OTHER_PAGE, (r) => { hits.otherPause = r; });
+    playbackHandlers.RUN_PAUSE({}, POPUP_SENDER, (r) => { hits.pause = { ...r, pausing: !!state.playback.pausing }; });
+    playbackHandlers.RUN_PAUSE({}, POPUP_SENDER, (r) => { hits.again = r; });
+    return {};
+  };
+};
+await run(PAUSE_STEP, bpRun(PAUSE_STEP, {}, ['go'], () => { pauseOn(PAUSE_STEP, '#b2'); return startPlayback('bp'); }));
+await run(PAUSE_SEQ, bpRun(PAUSE_SEQ, {}, [], () => { pauseOn(PAUSE_SEQ, '#b2'); return startSequence([{ id: 'bp', delay: 0 }]); }));
+// Last, so the steps above keep their times in the golden. A step dragged while it waits (as many steps as before, in another order): played as they were.
+await run('pause: a step dragged while paused: played as they were', bpRun('pause: a step dragged while paused: played as they were', { bpDrag: [2] },
+  [editSaved('bpDrag', (a) => { a.unshift(a.pop()); })], () => startPlayback('bpDrag')));
+await setBreaks({});
+
+const ALL_BP = '#b1 #b2 #b3 #b4 #b5';
+test('⏸ Play waits before the step, ⤼ Step plays one and waits again, ▶ Go on plays to the end — one run', () => {
+  const h = bpHits['pause: before #3, Step, Go on'];
+  assert.deepEqual(h.pauses.map((p) => [p.before, p.played]), [[3, '#b1 #b2'], [4, '#b1 #b2 #b3']]);
+  assert.equal(h.order.join(' '), ALL_BP);
+  assert.equal(h.lastRun.completed, true);
+  assert.equal(h.lastRun.verdict.status, 'passed');
+  assert.equal(h.historyAfter - h.history, 1);
+});
+test('⏸ ▶ Go on from the page of another tab is not taken: the run still waits', () => {
+  const h = bpHits['pause: before #3, Step, Go on'];
+  assert.deepEqual(h.otherTab, { ok: false });
+  assert.equal(h.pauses[1].played, '#b1 #b2 #b3', 'it went on only with the ⤼ Step from the popup');
+});
+test('⏸ while paused, the checkpoint is the step before: a Resume starts at the paused step', () => {
+  assert.equal(bpHits['pause: before #3, Step, Go on'].pauses[0].checkpoint, 1);
+});
+test('⏸ ■ Stop on the page while paused ends the run there', () => {
+  const h = bpHits['pause: ■ Stop on the page while paused'];
+  assert.deepEqual(h.pauses.map((p) => p.before), [2]);
+  assert.equal(h.order.join(' '), '#b1');
+  assert.equal(h.lastRun.completed, false);
+});
+test('⏸ a failed step Retried is played again at once, not paused at again', () => {
+  const h = bpHits['pause: Retry plays the step again without pausing'];
+  assert.deepEqual(h.pauses.map((p) => p.before), [2]);
+  assert.equal(h.order.join(' '), '#b1 #b3');
+  assert.equal(h.lastRun.completed, true);
+});
+test('⏸ a step switched off never pauses; ⤼ Step goes over it to the next one', () => {
+  const h = bpHits['pause: Step over a step switched off'];
+  assert.deepEqual(h.pauses.map((p) => p.before), [1, 3]);
+  assert.equal(h.order.join(' '), '#b1 #b3');
+});
+test('⏸ a pause in another scenario a Switch plays waits at that scenario\'s number', () => {
+  const h = bpHits['pause: in another scenario a Switch plays, at its number'];
+  assert.deepEqual(h.pauses.map((p) => [p.before, p.played]), [[2, '#b1 #n1']]);
+  assert.equal(h.order.join(' '), '#b1 #n1 #n2 #n3 #b5');
+});
+test('⏸ Resume and a part wait at their pauses too', () => {
+  assert.deepEqual(bpHits['pause: Resume waits at the step it resumes from'].pauses.map((p) => [p.before, p.played]), [[3, '']]);
+  assert.equal(bpHits['pause: Resume waits at the step it resumes from'].order.join(' '), '#b3 #b4 #b5');
+  assert.deepEqual(bpHits['pause: a part waits too'].pauses.map((p) => [p.before, p.played]), [[3, '#b2']]);
+  assert.equal(bpHits['pause: a part waits too'].order.join(' '), '#b2 #b3 #b4');
+});
+test('⏸ a step edited while the run waits before it plays edited', () => {
+  assert.equal(bpHits['pause: a step edited while paused plays edited'].order.join(' '), '#b1 #b2 #n3 #b4');
+});
+test('⏸ steps added while it waits: the run plays them as they were, and says so', () => {
+  const step = 'pause: steps added while paused: played as they were';
+  assert.equal(bpHits[step].order.join(' '), ALL_BP.replace(' #b5', ''));
+  assert.equal(_countCalls(step, 'Step 3 played as it was'), 1);
+});
+test('⏸ a step dragged while it waits: the run plays the steps as they were, not the one now at that number', () => {
+  const step = 'pause: a step dragged while paused: played as they were';
+  assert.equal(bpHits[step].order.join(' '), '#b1 #b2 #b3 #b4');
+  assert.equal(_countCalls(step, 'Step 3 played as it was'), 1);
+});
+test('⏸ Pause while a step plays: that step ends, the run waits before the next, ▶ Go on plays on — one run', () => {
+  const h = bpHits[PAUSE_STEP];
+  assert.deepEqual(h.pause, { ok: true, pausing: true });
+  assert.deepEqual(h.again, { ok: false }, 'already pausing');
+  assert.deepEqual(h.otherPause, { ok: false }, "another tab's page cannot pause it");
+  assert.deepEqual(h.pauses.map((p) => [p.before, p.played]), [[3, '#b1 #b2']]);
+  assert.equal(h.order.join(' '), ALL_BP);
+  assert.equal(h.lastRun.completed, true);
+  assert.equal(h.historyAfter - h.history, 1);
+});
+test('⏸ Pause in a sequence is not taken: it never waits', () => {
+  const h = bpHits[PAUSE_SEQ];
+  assert.deepEqual(h.pause, { ok: false, pausing: false });
+  assert.deepEqual(h.pauses, []);
+  assert.equal(h.order.join(' '), ALL_BP);
+});
+test('⏸ a sequence, a CSV run and a scheduled run never wait: nobody is there to click', () => {
+  for (const step of ['pause: never in a sequence', 'pause: never in a CSV run', 'pause: never in a scheduled run']) {
+    assert.deepEqual(bpHits[step].pauses, [], step);
+    assert.equal(bpHits[step].order.join(' '), ALL_BP, step);
+  }
+});
+
 // ── compare ─────────────────────────────────────────────────────────────────
 function stringify(v, depth = 3, pad = '') {
   if (depth === 0 || v === null || typeof v !== 'object' || !Object.keys(v).length) return JSON.stringify(v);

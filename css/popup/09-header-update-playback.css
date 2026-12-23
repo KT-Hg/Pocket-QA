@@ -231,6 +231,18 @@ body.update-locked .cap-edit-btn:hover { transform: none; }
   color: white;
 }
 
+/* ⏸ Pause while a run that can wait plays; ▶ Go on and ⤼ Step while it waits before a step, as on the page panel. */
+.now-playing-bar .now-playing-pause,
+.now-playing-bar .now-playing-go {
+  flex: 0 0 auto;
+  width: auto;
+  margin: 0;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.now-playing-bar:not(.halt) .now-playing-go { display: none; }
+.now-playing-bar:not(.can-pause) .now-playing-pause { display: none; }
+
 .now-playing-track {
   position: absolute;
   left: 0;
@@ -436,6 +448,29 @@ body.update-locked .cap-edit-btn:hover { transform: none; }
   transition: background 0.15s;
   line-height: 1;
 }
+
+/* The dashboard button: a line icon (the dashboard demo's); with scenarios failing, a pill
+   with their count, and the status text gives way to it. */
+.status-bar .status-label { min-width: 0; }
+.status-bar #openDashboard { display: inline-flex; align-items: center; gap: 4px; }
+.status-bar #openDashboard .dash-i {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.status-bar #openDashboard.failing {
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+.status-bar #openDashboard.failing:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 22%, transparent); }
+.status-bar #openDashboard .dash-n { font-size: 11px; font-weight: 600; white-space: nowrap; }
+.status-bar #openDashboard .dash-n:empty { display: none; }
 
 .status-bar .icon-btn:hover {
   background: var(--secondary-bg);

@@ -17,6 +17,10 @@ test('loops, a Switch, a pause', () => {
   assert.equal(runFraction(scenario({ loop: 2, loops: 3 })), (1 + 3 / 8) / 3);
   assert.equal(runWords(scenario({ from: 'Checkout', scenario: 'Login (admin)' })).head, 'Checkout → Login (admin)');
   assert.equal(runWords(scenario({ paused: true })).counter, 'step 3 failed');
+  // ⏸ Waiting before a step (bg/playback/breakpoints.js): amber too, but nothing failed.
+  assert.equal(runWords(scenario({ paused: true, halt: true })).counter, 'paused before #3');
+  // ⏸ Pause clicked: the step still plays, then it waits.
+  assert.equal(runWords(scenario({ pausing: true })).counter, 'pausing…');
 });
 
 test('a sequence and a CSV run count their items; between two, "next…" and the item done', () => {
