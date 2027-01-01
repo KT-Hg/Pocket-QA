@@ -1,7 +1,7 @@
 /**
  * screenshot/page-scripts.js — what a capture runs in the page: hide / show the scrollbar
- * and our overlays, pin sticky elements in the flow, load lazy images and frames, find
- * the frames, undo the tiling transform, through chrome.scripting or CDP.
+ * and our overlays, pin sticky elements in the flow, load lazy images and frames, keep
+ * and expand an open modal, find the frames, undo the tiling transform, through chrome.scripting or CDP.
  */
 
 /* ── DOM Helper Functions (injected via scripting) ──────────────────────────── */
@@ -50,6 +50,7 @@ export async function restorePageDom(tabId) {
   await scriptingExec(tabId, _restoreDomFn);
   await scriptingExec(tabId, unpinStickyFn);
   await scriptingExec(tabId, restoreLazyFn);
+  await scriptingExec(tabId, restoreModalFn);
 }
 
 /* ── Sticky, lazy and framed content (run in the page, by CDP or scripting) ──
@@ -188,6 +189,202 @@ export const restoreLazyFn = () => {
   visit(document);
 };
 
+/* ── Modals ─────────────────────────────────────────────────────────────────── */
+
+/**
+ * Lay an open modal out so that a capture keeps it, and with `expand` (a Full
+ * capture) grow it until what scrolls inside it is all on show.
+ *
+ * The capture paths transform the root, which makes the root, not the viewport, the
+ * box that fixed elements are laid out in. A modal that locks the page's scroll with
+ * `body { position: fixed }` leaves the root empty, 0 px high: its `inset: 0` overlay
+ * was then 0 px high too, and one that clips (overflow) was not drawn at all. The root
+ * is kept at least as high as the viewport.
+ *
+ * On a page scrolled down, the root's box also starts above what is on screen: a modal
+ * laid out from the top of the overlay was drawn up there, outside a Down or Segment
+ * picture. Without `expand` the modal is pinned to the place on the page it is seen at.
+ *
+ * The modal is what an open <dialog>, an aria-modal element, or a fixed
+ * layer with the page still behind it puts on screen. Expanding, its largest scrolling
+ * box grows to its content, and every box around it, up to the overlay, by as much. A
+ * page whose whole app is one fixed layer has nothing behind it, and is left alone.
+ *
+ * A modal <dialog> is in the top layer, which the root's transform does not move: it is
+ * tagged `data-pqa-toplayer`, for the tiles to shift it themselves (shiftPageFn).
+ *
+ * The inline values replaced are kept in `data-pqa-modal`, for restoreModalFn. Returns
+ * whether it expanded a modal <dialog>. A frame inside the modal is not expanded.
+ */
+export const layOutModalFn = (expand) => {
+  const ATTR = 'data-pqa-modal';
+  const MAX_GROW_PX = 20000; // an endless list must not make an endless picture
+  const MAX_GAP_PX = 80;
+  const html = document.documentElement;
+  const vh = window.innerHeight;
+  const set = (el, props) => {
+    const keep = el.hasAttribute(ATTR) ? JSON.parse(el.getAttribute(ATTR)) : { top: el.scrollTop, left: el.scrollLeft, css: {} };
+    for (const [p, v] of Object.entries(props)) {
+      if (!(p in keep.css)) keep.css[p] = [el.style.getPropertyValue(p), el.style.getPropertyPriority(p)];
+      el.style.setProperty(p, v, 'important');
+    }
+    el.setAttribute(ATTR, JSON.stringify(keep));
+  };
+  const rootAtLeast = (h) => {
+    if (html.getBoundingClientRect().height < h) set(html, { 'box-sizing': 'border-box', 'min-height': `${Math.ceil(h)}px` });
+  };
+  const all = [];
+  const visit = (root) => {
+    for (const el of root.querySelectorAll('*')) { all.push(el); if (el.shadowRoot) visit(el.shadowRoot); }
+  };
+  visit(document);
+  const isTop = (el) => el.tagName === 'DIALOG' && el.matches(':modal');
+  const shown = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 1 && r.height > 1 && getComputedStyle(el).visibility !== 'hidden';
+  };
+  const tops = all.filter((el) => isTop(el) && shown(el));
+  for (const el of tops) el.setAttribute('data-pqa-toplayer', '');
+
+  const parentOf = (el) => el.assignedSlot || el.parentElement || el.getRootNode?.()?.host || null;
+  // The outermost fixed box around `el` (or the dialog it is in), below the body.
+  const layerOf = (el) => {
+    let layer = null;
+    for (let p = el; p && p !== html && p !== document.body; p = parentOf(p)) {
+      if (isTop(p)) return p;
+      if (getComputedStyle(p).position === 'fixed') layer = p;
+    }
+    return layer;
+  };
+  const inside = (el, box) => { for (let p = el; p; p = parentOf(p)) if (p === box) return true; return false; };
+  // What is at the middle of the screen, topmost first, through open shadow roots.
+  const stackAt = (root, x, y) => root.elementsFromPoint(x, y).flatMap((el) => (
+    el.shadowRoot && el.shadowRoot !== root ? [...stackAt(el.shadowRoot, x, y).filter((e) => e !== el && e.getRootNode() === el.shadowRoot), el] : [el]));
+
+  let modal = tops[tops.length - 1] || null;
+  if (!modal) {
+    const named = all.filter((el) => el.getAttribute('aria-modal') === 'true' && shown(el)).pop();
+    modal = named ? layerOf(named) : null;
+  }
+  if (!modal) {
+    const stack = stackAt(document, window.innerWidth / 2, vh / 2);
+    const layer = stack.length ? layerOf(stack[0]) : null;
+    const behind = layer && stack.some((el) => el !== html && el !== document.body && !inside(el, layer) && !layerOf(el));
+    if (behind) modal = layer;
+  }
+  const seen = modal?.getBoundingClientRect(); // on screen, before the root changes
+  rootAtLeast(vh);
+  if (!modal) return false;
+
+  /** Run `fn` with fixed elements laid out as the capture does, in the root's box. */
+  const asCaptured = (fn) => {
+    const transform = html.style.transform;
+    html.style.transform = 'translate(0px, 0px)';
+    try { fn(); } finally { html.style.transform = transform; }
+  };
+
+  if (!expand) {
+    if (isTop(modal)) return false; // the root's transform does not move it
+    asCaptured(() => {
+      set(modal, {
+        transition: 'none', 'box-sizing': 'border-box', 'max-height': 'none', 'max-width': 'none',
+        width: `${seen.width}px`, height: `${seen.height}px`,
+        top: '0px', left: '0px', right: 'auto', bottom: 'auto',
+      });
+      const r = modal.getBoundingClientRect();
+      set(modal, { top: `${seen.top - r.top}px`, left: `${seen.left - r.left}px` });
+    });
+    return false;
+  }
+
+  const scrolls = (el) => /^(auto|scroll|overlay)$/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1;
+  const area = (el) => el.clientWidth * el.clientHeight;
+  const target = all.filter((el) => el.tagName !== 'TEXTAREA' && inside(el, modal) && shown(el) && scrolls(el))
+    .sort((a, b) => area(b) - area(a))[0];
+  if (!target) return false;
+
+  const chain = [];
+  for (let p = target; p; p = parentOf(p)) { chain.push(p); if (p === modal) break; }
+  const spans = (el) => el.getBoundingClientRect().height >= vh * 0.98;
+  // The box the user sees: the outermost one that is not the full-height overlay.
+  const box = [...chain].reverse().find((el) => !spans(el)) || modal;
+  const gap = Math.min(MAX_GAP_PX, Math.max(0, box.getBoundingClientRect().top));
+  const overlay = spans(modal) && !isTop(modal);
+
+  // A scroll position left in place would hide the top of a box that still scrolls.
+  const heights = new Map(chain.map((el) => [el, el.offsetHeight]));
+  let grow = 0;
+  for (const el of chain) {
+    const display = getComputedStyle(el).display;
+    if (display === 'contents' || display === 'inline') continue;
+    const fit = (h) => set(el, {
+      transition: 'none', 'box-sizing': 'border-box', 'max-height': 'none', 'flex-shrink': '0',
+      ...(el === modal && overlay ? { height: '100%', 'min-height': `${h}px` } : { height: `${h}px` }),
+    });
+    // Read before growing: the layout of a box not reached yet still has its old height.
+    fit(heights.get(el) + grow);
+    if (scrolls(el)) {
+      const more = Math.min(el.scrollHeight - el.clientHeight, MAX_GROW_PX - grow);
+      if (more > 0) { grow += more; fit(heights.get(el) + grow); }
+    }
+    el.scrollTop = 0;
+  }
+  if (!grow) return false;
+
+  // Room for it on the page, measured as the capture lays it out: in the root's box.
+  asCaptured(() => {
+    rootAtLeast(box.getBoundingClientRect().height + 2 * gap);
+    if (isTop(modal)) {
+      // Centred in the viewport, a dialog higher than it would start above the page.
+      set(modal, { top: '0px', bottom: 'auto', 'margin-top': '0px', 'margin-bottom': '0px' });
+      set(modal, { top: `${gap - modal.getBoundingClientRect().top}px` });
+    }
+    const bottom = box.getBoundingClientRect().bottom + window.scrollY;
+    if (bottom > html.getBoundingClientRect().height) rootAtLeast(bottom + gap);
+  });
+  return isTop(modal);
+};
+
+/** Undo layOutModalFn: inline styles, scroll positions and tags as they were. */
+export const restoreModalFn = () => {
+  const ATTR = 'data-pqa-modal';
+  const kept = [];
+  const visit = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      if (el.hasAttribute('data-pqa-toplayer')) { el.removeAttribute('data-pqa-toplayer'); el.style.removeProperty('translate'); }
+      if (el.hasAttribute(ATTR)) {
+        let keep = { css: {} };
+        try { keep = JSON.parse(el.getAttribute(ATTR)); } catch (_) { /* unreadable: nothing to go by */ }
+        for (const [p, [value, priority]] of Object.entries(keep.css)) {
+          if (value) el.style.setProperty(p, value, priority); else el.style.removeProperty(p);
+        }
+        el.removeAttribute(ATTR);
+        // The root's own scroll is the capture's to give back.
+        if (el !== document.documentElement) kept.push([el, keep]);
+      }
+      if (el.shadowRoot) visit(el.shadowRoot);
+    }
+  };
+  visit(document);
+  for (const [el, keep] of kept) { el.scrollTop = keep.top; el.scrollLeft = keep.left; }
+};
+
+/**
+ * Shift the page by (x, y) for a tile, and the modal dialogs — in the top layer, out of
+ * the root's transform — by how far into the clip the tile is (dx, dy): a dialog is
+ * drawn where it is on screen, once.
+ */
+export const shiftPageFn = (x, y, dx, dy) => {
+  document.documentElement.style.transform = `translate(${-x}px,${-y}px)`;
+  const visit = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      if (el.hasAttribute('data-pqa-toplayer')) el.style.setProperty('translate', `${-dx}px ${-dy}px`, 'important');
+      if (el.shadowRoot) visit(el.shadowRoot);
+    }
+  };
+  visit(document);
+};
+
 /**
  * The page-coordinate boxes of the visible frames (iframe, frame, embed, object) —
  * the parts of a page another renderer may draw. Page.captureScreenshot with
@@ -310,6 +507,9 @@ export const CDP_PIN_STICKY = `(${src(pinStickyFn)})()`;
 export const CDP_UNPIN_STICKY = `(${src(unpinStickyFn)})()`;
 export const cdpLoadLazy = (maxMs) => `(${src(loadLazyFn)})(${Number(maxMs) || 0})`;
 export const CDP_RESTORE_LAZY = `(${src(restoreLazyFn)})()`;
+export const cdpLayOutModal = (expand) => `(${src(layOutModalFn)})(${!!expand})`;
+export const CDP_RESTORE_MODAL = `(${src(restoreModalFn)})()`;
+export const cdpShiftPage = (x, y, dx, dy) => `(${src(shiftPageFn)})(${x},${y},${dx},${dy})`;
 export const CDP_FRAME_RECTS = `(${src(frameRectsFn)})()`;
 export const CDP_OVERFLOW = `(${src(overflowFn)})()`;
 
