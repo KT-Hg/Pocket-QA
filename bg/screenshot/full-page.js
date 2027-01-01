@@ -8,7 +8,8 @@
  *   attachDebugger       (cdp.js) detach a stale session, attach
  *   prepareForCapture    let the session settle, lay the page out at a size (📱 All sizes),
  *                        hide the scrollbar and our overlays, pin sticky elements in
- *                        the flow, load lazy images and frames
+ *                        the flow, load lazy images and frames, keep an open modal
+ *                        in the picture (a Full capture: with all it scrolls)
  *   measureViewport      (cdp.js) the real viewport and page size
  *   captureOnce          regions within the limit and with no frame in them: one CDP shot
  *   captureTiles         larger ones, or ones with a frame (a YouTube embed): tile by tile …
@@ -27,8 +28,8 @@ import { openCropUI } from './crop.js';
 import { downloadDataUrl } from './download.js';
 import { buildDateFolder, buildScreenshotFilename, typeTagEnabled } from './filename.js';
 import {
-  CDP_FRAME_RECTS, CDP_HIDE_EXT_OVERLAYS, CDP_HIDE_SCROLLBAR, CDP_OVERFLOW, CDP_PIN_STICKY, CDP_RESTORE_LAZY, CDP_SHOW_EXT_OVERLAYS,
-  CDP_SHOW_FIXED, CDP_SHOW_SCROLLBAR, CDP_UNPIN_STICKY, cdpEval, cdpLoadLazy, cdpValue, restorePageDom, scriptingExec,
+  CDP_FRAME_RECTS, CDP_HIDE_EXT_OVERLAYS, CDP_HIDE_SCROLLBAR, CDP_OVERFLOW, CDP_PIN_STICKY, CDP_RESTORE_LAZY, CDP_RESTORE_MODAL, CDP_SHOW_EXT_OVERLAYS,
+  CDP_SHOW_FIXED, CDP_SHOW_SCROLLBAR, CDP_UNPIN_STICKY, cdpEval, cdpLayOutModal, cdpLoadLazy, cdpShiftPage, cdpValue, restorePageDom, scriptingExec,
 } from './page-scripts.js';
 import { queueScreenshot } from './queue.js';
 import { applyWatermark } from './watermark.js';
@@ -138,7 +139,7 @@ async function _takeFullPageScreenshot(tabId, {
     await attachDebugger(tabId);
     // A segment's clip was drawn on the page as it is: loading lazy content now
     // could move what it points at, so only full and scroll captures load it.
-    await prepareForCapture(tabId, effectiveDir, _checkCancel, { loadLazy: !segmentClip, device });
+    const dialogExpanded = await prepareForCapture(tabId, effectiveDir, _checkCancel, { loadLazy: !segmentClip, device });
 
     // Authoritative full-page size, straight from CDP. The content-script
     // window.scrollHeight/innerWidth read earlier can lag the zoom reset, so a zoomed
@@ -187,7 +188,8 @@ async function _takeFullPageScreenshot(tabId, {
     // only while it is on screen — below the fold it came out as a white box, even
     // after it had been scrolled past. The tiles bring each part on screen in turn.
     const MAX_CAPTURE_DIM = 4000;
-    const needsStitch = !!segmentClip || frames.length > 0
+    // And an expanded <dialog>: its backdrop covers one viewport, so each tile but not a longer page.
+    const needsStitch = !!segmentClip || frames.length > 0 || dialogExpanded
       || (clipWidth * dpr > MAX_CAPTURE_DIM) || (clipHeight * dpr > MAX_CAPTURE_DIM);
 
     let result;
@@ -313,7 +315,8 @@ async function clearLeftoverTiling(tabId) {
  * slow machines or when the tab is mid-navigation.
  * Then lay the page out as `device` (at 1x; restoreAfterCapture clears it and the
  * detach drops its user agent and touch), hide the scrollbar and our own overlays;
- * a full capture also starts from the top, untransformed.
+ * a full capture also starts from the top, untransformed, and expands an open modal.
+ * Resolves with whether it expanded a <dialog>.
  */
 async function prepareForCapture(tabId, effectiveDir, _checkCancel, { loadLazy = true, device = null } = {}) {
   await new Promise(r => setTimeout(r, ATTACH_ACK_MS));
@@ -365,8 +368,11 @@ async function prepareForCapture(tabId, effectiveDir, _checkCancel, { loadLazy =
     await new Promise(r => setTimeout(r, LAZY_PAINT_MS));
   }
 
+  const dialogExpanded = await cdpValue(tabId, cdpLayOutModal(effectiveDir === 'full'), false) === true;
+
   await cdpRaf(tabId, REPAINT_TIMEOUT_MS);
   await new Promise(r => setTimeout(r, PREPARE_SETTLE_MS));
+  return dialogExpanded;
 }
 
 /**
@@ -436,7 +442,7 @@ async function captureTiles(tabId, { clipX, clipY, clipWidth, clipHeight }, { vp
       // is pushed keeps the partial image a clean rectangle.
       if (cancelledCaptures.has(tabId)) { aborted = true; break; }
       const tileW = Math.min(chunkW, clipWidth - colX);
-      await cdpEval(tabId, `document.documentElement.style.transform='translate(${-(clipX+colX)}px,${-(clipY+rowY)}px)'`);
+      await cdpEval(tabId, cdpShiftPage(clipX + colX, clipY + rowY, colX, rowY));
       await cdpRaf(tabId);
       await new Promise(r => setTimeout(r, TILE_SETTLE_MS));
       // A frame in this tile was off screen until now, and so not painted (another
@@ -543,12 +549,13 @@ async function stitchBands(tiles, clipWidth, captHeight, dpr) {
   }
 }
 
-/** Give the page back after a capture — scrollbar, overlays, sticky, lazy, metrics — and detach. */
+/** Give the page back after a capture — scrollbar, overlays, sticky, lazy, modal, metrics — and detach. */
 async function restoreAfterCapture(tabId) {
   await cdpEval(tabId, CDP_SHOW_SCROLLBAR);
   await cdpEval(tabId, CDP_SHOW_EXT_OVERLAYS);
   await cdpEval(tabId, CDP_UNPIN_STICKY);
   await cdpEval(tabId, CDP_RESTORE_LAZY);
+  await cdpEval(tabId, CDP_RESTORE_MODAL);
   await new Promise((resolve) => {
     chrome.debugger.sendCommand({ tabId }, 'Emulation.clearDeviceMetricsOverride', {}, resolve);
   });
@@ -571,6 +578,7 @@ async function restoreAfterError(tabId, scrollX, scrollY) {
   await cdpEval(tabId, CDP_SHOW_SCROLLBAR).catch(() => {});
   await cdpEval(tabId, CDP_UNPIN_STICKY).catch(() => {});
   await cdpEval(tabId, CDP_RESTORE_LAZY).catch(() => {});
+  await cdpEval(tabId, CDP_RESTORE_MODAL).catch(() => {});
   await cdpEval(tabId, `window.scrollTo(${scrollX}, ${scrollY})`).catch(() => {});
   await new Promise((resolve) => {
     chrome.debugger.sendCommand({ tabId }, 'Emulation.clearDeviceMetricsOverride', {}, () => { void chrome.runtime.lastError; resolve(); });
