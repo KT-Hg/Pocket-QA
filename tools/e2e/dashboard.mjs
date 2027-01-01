@@ -18,6 +18,8 @@
  *   dash-pill     the popup's dashboard button becomes a pill "N Failed" when a run fails, with
  *                 the popup open; pressing it marks them seen and the pill goes until a new
  *                 failure, which brings it back counting only that one; passing clears it
+ *   dash-runs-seen the sidebar's Runs counts the scenarios failing until the Runs page is opened; a
+ *                 new failure brings the count back with only that one; the Overview still tells them
  *   dash-history  a scenario's Run history shows each run's failure, a CSV run's rows and a change
  *                 of steps, a dot tells its run; a run there opens the Runs page on its scenario
  *                 with that run opened; its verdict closes it, another row opens; the search finds
@@ -223,6 +225,35 @@ export async function checkPill(ctx) {
   }
 }
 
+export async function checkRunsSeen(ctx) {
+  const { id: a } = await ctx.send({ type: 'CREATE_SCENARIO', name: 'Runs seen A' });
+  const { id: b } = await ctx.send({ type: 'CREATE_SCENARIO', name: 'Runs seen B' });
+  const failed = (id) => ctx.ext.evaluate(`chrome.storage.local.get('runHistory').then(({ runHistory = {} }) =>
+    chrome.storage.local.set({ runHistory: { ...runHistory, [${JSON.stringify(id)}]: [{ status: 'failed', startedAt: Date.now() }] } }))`);
+  const count = `(document.querySelector('[data-nav="runs"] .count')?.firstChild.textContent || '')`;
+  await ctx.ext.evaluate(`chrome.storage.local.remove('runsFailSeenAt')`);
+  const page = await open(ctx, 'overview');
+  try {
+    await sleep(PAGE_SETTLE_MS);
+    const n = Number(await page.evaluate(count));
+    await failed(a);
+    check(await waitFor(page, `${count} === '${n + 1}'`), 'a scenario that fails is counted on the sidebar’s Runs', { n });
+    await go(page, 'runs');
+    check(await waitFor(page, `${count} === ''`), 'opening the Runs page clears the count', {});
+    await go(page, 'overview');
+    await page.evaluate('location.reload()').catch(() => { /* the page went */ });
+    await sleep(POPUP_SETTLE_MS);
+    check(await page.evaluate(`${count} === '' && document.querySelector('#view').innerText.includes('Runs seen A')`), 'it stays cleared after a reload, and the Overview still shows the scenario', {});
+    await failed(b);
+    check(await waitFor(page, `${count} === '1'`), 'a new failure brings it back, counting only it', {});
+    if (page.errors().length) fail(`page errors: ${page.errors().join(' | ')}`);
+  } finally {
+    await page.close();
+    await ctx.ext.evaluate(`chrome.storage.local.remove('runsFailSeenAt')`);
+    for (const id of [a, b]) await ctx.send({ type: 'DELETE_SCENARIO', scenarioId: id });
+  }
+}
+
 export async function checkHistory(ctx) {
   const { id } = await ctx.send({ type: 'CREATE_SCENARIO', name: 'Dashboard history' });
   const t0 = Date.now() - 3_600_000;
@@ -277,5 +308,6 @@ export const CHECKS = [
   ['dash-theme', 'One theme for the dashboard, the popup and the framed pages', checkTheme],
   ['dash-links', 'Old links, the popup’s buttons and the Adminer panel open the dashboard', checkLinks],
   ['dash-pill', 'The popup’s dashboard button shows how many scenarios fail', checkPill],
+  ['dash-runs-seen', 'The sidebar’s Runs count goes once the Runs page is opened', checkRunsSeen],
   ['dash-history', 'A scenario’s run history opens its runs, each with what went wrong', checkHistory],
 ];

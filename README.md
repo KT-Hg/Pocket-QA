@@ -61,8 +61,9 @@ The dashboard button at the right of the popup's status bar opens the dashboard,
 extension, so it reads the popup's own storage and the Recent captures, and changes them through the service worker as
 the popup does. What needs a wide screen lives there; the popup keeps the quick actions. There is one dashboard tab: a
 button that opens it again brings that tab forward on the page it names. While scenarios are failing or broken, the
-dashboard button becomes a red pill with their count ("2 Failed"), the same count as the Overview and the sidebar's Runs;
-pressing it clears the pill until a scenario fails again. A scenario fails by its last run that was neither stopped nor
+dashboard button becomes a red pill with their count ("2 Failed"), the same count as the Overview;
+pressing it clears the pill until a scenario fails again. The sidebar's **Runs** counts them too, until the Runs page is
+opened: then only a scenario that fails after that brings its count back. The two are cleared apart. A scenario fails by its last run that was neither stopped nor
 a CSV run, as the [Run history](#run-history) reads it: a CSV run's failed rows show in Runs, never as a failing scenario.
 
 | Page | Route | What it shows |

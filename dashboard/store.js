@@ -16,7 +16,7 @@ import { RECENT_CHANNEL, listRecent } from '../shared/recent-captures.js';
 
 /** What the views read, by storage key; the name each has in the raw data buildModel() takes. */
 const KEYS = {
-  scenarios: 'scenarios', folders: 'folders', runHistory: RUN_HISTORY_KEY, lastRun: LAST_RUN_KEY,
+  scenarios: 'scenarios', folders: 'folders', runHistory: RUN_HISTORY_KEY, runsSeen: 'runsFailSeenAt', lastRun: LAST_RUN_KEY,
   schedules: 'schedules', variables: 'variables', variableOrder: 'variableOrder', variableSort: 'variableSort',
   hl: HIGHLIGHTS_KEY, hlPatterns: HIGHLIGHT_PATTERNS_KEY, api: API_KEY, dbSessions: 'dbtoolsSessions',
   updateStatus: 'updateStatus', activatedTabs: 'activatedTabs', allowAllTabs: 'allowAllTabs',
@@ -64,6 +64,9 @@ export function send(type, payload = {}) {
     });
   });
 }
+
+/** The failures that ended up to `at` (ms) have been seen on the Runs page: its count in the sidebar leaves them out. */
+export const setRunsSeen = (at) => chrome.storage.local.set({ [KEYS.runsSeen]: at });
 
 export const getTheme = async () => ((await chrome.storage.local.get(THEME_KEY))[THEME_KEY] === 'dark' ? 'dark' : 'light');
 export const setTheme = (t) => chrome.storage.local.set({ [THEME_KEY]: t });

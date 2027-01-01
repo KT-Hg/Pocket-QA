@@ -33,10 +33,14 @@ import '../shared/ui/select-fit.js';
 const ctx = { m: null, raw: null, refresh: () => refresh() };
 
 // ── Navigation ──────────────────────────────────────────────────────────────────────────
+/** The scenarios failing by a run that ended after the Runs page was last looked at. */
+const unseenFailing = () => ctx.m.failing.filter((s) => s.v.end > (ctx.raw.runsSeen || 0));
+
 function navGroups(m) {
+  const unseen = unseenFailing().length;
   return [
     [null, [['overview', 'Overview', 'home']]],
-    ['Record & Play', [['scenarios', 'Scenarios', 'list'], ['runs', 'Runs', 'play', m.failing.length, `${plural(m.failing.length, 'scenario')} failing or broken`], ['schedules', 'Schedules', 'clock']]],
+    ['Record & Play', [['scenarios', 'Scenarios', 'list'], ['runs', 'Runs', 'play', unseen, `${plural(unseen, 'scenario')} failed or broken, not seen yet`], ['schedules', 'Schedules', 'clock']]],
     ['Capture', [['captures', 'Captures', 'camera'], ['editor', 'Image editor', 'pen'], ['diff', 'Image diff', 'diff']]],
     ['Highlight', [['highlights', 'Highlights', 'hl']]],
     ['Tools', [['variables', 'Variables', 'braces'], ['export', 'Export code', 'code'], ['api', 'API tests', 'api'], ['sql', 'SQL test cases', 'sql'], ['db', 'DB sessions', 'db', m.openDb.length, `${plural(m.openDb.length, 'session')} not rolled back`]]],
@@ -48,6 +52,15 @@ function drawNav() {
   const cur = parse().name;
   $('#nav').innerHTML = navGroups(ctx.m).map(([g, items]) => `<div class="nav-group">${g ? `<p>${g}</p>` : ''}${items.map(([id, label, ic, n, title]) => `<a href="#/${id}" data-nav="${id}" title="${label}" ${id === cur ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span>${n ? `<span class="count" title="${esc(title)}">${n}<span class="sr-only"> ${esc(title)}</span></span>` : ''}</a>`).join('')}</div>`).join('');
 }
+
+/** The Runs page on screen has shown every failure: store.js watch() draws the sidebar again without the count. */
+function markRunsSeen() {
+  if (!ctx.m || parse().name !== 'runs' || document.hidden) return;
+  const ends = unseenFailing().map((s) => s.v.end);
+  if (ends.length) store.setRunsSeen(Math.max(...ends));
+}
+document.addEventListener('visibilitychange', markRunsSeen);
+addEventListener('hashchange', markRunsSeen);
 
 // ── Theme: the popup's, shared with every extension page ────────────────────────────────
 function applyTheme(t) {
@@ -179,6 +192,7 @@ async function refresh() {
   ctx.raw = await store.loadAll();
   ctx.m = buildModel(ctx.raw, Date.now());
   drawNav();
+  markRunsSeen();
   if (view.contains(document.activeElement) && document.activeElement.matches('input, textarea, select')) { dirty = true; return; }
   dirty = false;
   render();
