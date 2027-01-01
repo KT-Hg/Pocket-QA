@@ -23,6 +23,10 @@
  *                 360 scrolls sideways, #wide named, a box that clips its content not counted;
  *                 the sheet in Recent and on the clipboard; the page given back as it was
  *                 (width, scroll, user agent); the popup's button toasts the width
+ *   modal         an open modal, in each way pages build one: Full, Down, Segment and Element
+ *                 keep it in the picture, Full with all of its scrolling text, from first line
+ *                 to last, once; the page is given back (inline styles, modal scrolled where it
+ *                 was); a page that is one fixed layer of its own is no modal
  */
 
 import { join } from 'node:path';
@@ -337,10 +341,119 @@ export async function checkSizes(ctx) {
   }
 }
 
+/* ── An open modal ── */
+
+// A segment capture answers before it is taken: its picture is waited for this long at most.
+const SEGMENT_MS = 15_000;
+
+// The text in the modal starts with a red line and ends with a blue one, 1 500 px further.
+const TERMS = `<div id="first" style="height:20px;background:rgb(255,0,0)"></div><div style="height:1500px"></div>
+  <div id="last" style="height:20px;background:rgb(0,0,255)"></div>`;
+const FORM = '<div style="height:80px;border-bottom:1px solid #999">Field</div>'.repeat(25);
+const SCROLLER = (css) => `<div class="scroller" style="overflow-y:auto;${css}">${TERMS}</div>`;
+const LOCK = `document.body.style.cssText += ';position:fixed;width:100%;top:-' + scrollY + 'px';`;
+// name → what the page holds and what opening the modal runs.
+const MODALS = {
+  // A <body> locked with position: fixed, under an overlay that clips: the root is 0 px high.
+  'locked body': [`${FORM}<div id="modal" style="position:fixed;inset:0;overflow:auto;display:flex;background:rgba(0,0,0,.5)">
+    <div style="margin:auto;width:400px;background:#fff">${SCROLLER('height:300px')}</div></div>`, LOCK],
+  // A centred fixed box beside its backdrop, a flex column with a scrolling middle.
+  'centred box': [`${FORM}<div style="position:fixed;inset:0;background:rgba(0,0,0,.5)"></div>
+    <div id="modal" role="dialog" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:400px;max-height:80vh;display:flex;flex-direction:column;background:#fff">
+    <h3>Terms</h3>${SCROLLER('flex:1 1 auto;min-height:0')}<button>OK</button></div>`, `document.body.style.overflow = 'hidden';`],
+  // The overlay itself scrolls.
+  'scrolling overlay': [`${FORM}<div id="modal" class="scroller" aria-modal="true" style="position:fixed;inset:0;overflow-y:auto;background:rgba(0,0,0,.5)">
+    <div style="margin:28px auto;width:400px;background:#fff">${TERMS}</div></div>`, `document.body.style.overflow = 'hidden';`],
+  'dialog element': [`${FORM}<dialog id="modal" style="width:400px;padding:0;border:0">${SCROLLER('height:300px')}</dialog>`,
+    `document.getElementById('modal').showModal();`],
+};
+
+/** The newest capture: its size, and the runs of rows holding pure red and pure blue. */
+const readMarks = (ctx) => ctx.ext.evaluate(`${RECENT}.then(async (m) => {
+  const [s] = await m.listRecent();
+  if (!s) return null;
+  const bmp = await createImageBitmap((await m.getRecent(s.id)).blob);
+  const c = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d');
+  c.drawImage(bmp, 0, 0);
+  const { data } = c.getImageData(0, 0, bmp.width, bmp.height);
+  const runs = (r, b) => {
+    const out = [];
+    for (let y = 0, on = false; y < bmp.height; y++) {
+      let n = 0;
+      for (let x = 0; x < bmp.width; x++) { const i = (y * bmp.width + x) * 4; if (data[i] === r && data[i + 1] === 0 && data[i + 2] === b) n++; }
+      const hit = n > 200;
+      if (hit && !on) out.push(y);
+      on = hit;
+    }
+    return out;
+  };
+  return { w: bmp.width, h: bmp.height, red: runs(255, 0), blue: runs(0, 255) };
+})`, 20_000);
+
+const pageState = (ctx) => ctx.web.evaluate(`JSON.stringify({
+  html: document.documentElement.getAttribute('style') || '',
+  styles: [...document.querySelectorAll('body, #modal, #modal *')].map((e) => e.style.cssText),
+  tags: document.querySelectorAll('[data-pqa-modal], [data-pqa-toplayer]').length,
+  scrolled: document.querySelector('.scroller').scrollTop, y: scrollY })`);
+
+async function segmentHere(ctx) {
+  await ctx.send({ type: 'START_SEGMENT_CAPTURE', tabId: ctx.webTabId, dir: 'vertical' });
+  await sleep(SETTLE_MS);
+  // What ⏹ Stop & Capture on the page's bar runs.
+  await ctx.ext.evaluate(`chrome.scripting.executeScript({ target: { tabId: ${ctx.webTabId} }, func: () => { window.__pqaSegCapture.capture(); } }).then(() => 0)`);
+  for (let waited = 0; waited < SEGMENT_MS && !(await recentList(ctx)).length; waited += POLL_MS) await sleep(POLL_MS);
+}
+
+export async function checkModal(ctx) {
+  await ctx.ext.evaluate(`chrome.storage.sync.set({ screenshotSaveMode: 'auto', screenshotPrefix: 'e2e' })`);
+  await ctx.web.bringToFront();
+  const open = async ([html, run], scrolled) => {
+    await reloadTestPage(ctx);
+    await ctx.web.evaluate(`document.body.style.margin = '0'; document.body.innerHTML = ${JSON.stringify(html)};
+      window.scrollTo(0, 400); ${run} document.querySelector('.scroller').scrollTop = ${scrolled}; 0`);
+    await clearAll(ctx);
+    return ctx.web.evaluate(`(() => { const y = (id) => document.getElementById(id).getBoundingClientRect().top; return y('last') - y('first'); })()`);
+  };
+  try {
+    for (const [name, modal] of Object.entries(MODALS)) {
+      const textH = await open(modal, 100);
+      const before = await pageState(ctx);
+      await capture(ctx, 'TAKE_SCREENSHOT_FULL');
+      const full = await readMarks(ctx);
+      const after = await pageState(ctx);
+      check(full?.red.length === 1 && full.blue.length === 1 && full.blue[0] - full.red[0] === textH && textH > 1500 && full.h >= full.blue[0] + 20,
+        `${name}: a Full capture holds the modal's text from first line to last, once`, { full, textH });
+      check(after === before, `${name}: the page is given back as it was, the modal scrolled where it was`, { before, after });
+
+      await open(modal, 0);
+      await capture(ctx, 'TAKE_SCREENSHOT_SCROLL_V');
+      const down = await readMarks(ctx);
+      await clearAll(ctx);
+      await segmentHere(ctx);
+      const seg = await readMarks(ctx);
+      check(down?.red.length === 1 && !down.blue.length && seg?.red.length === 1 && !seg.blue.length,
+        `${name}: Down and Segment keep the modal, as it is on screen`, { down, seg });
+    }
+
+    await open(MODALS['locked body'], 0);
+    const elem = await ctx.ext.evaluate(`new Promise((res) => chrome.runtime.sendMessage({ type: 'TAKE_SCREENSHOT_ELEMENT', tabId: ${ctx.webTabId}, selector: '#modal .scroller' }, (r) => res(r ?? null)))`, 30_000);
+    const marks = await readMarks(ctx);
+    check(marks?.h === 300 && marks.red[0] === 0, 'Element captures a box in a modal over a locked body', { elem: elem?.error, marks });
+
+    await open([`<div class="scroller" id="modal" style="position:fixed;inset:0;overflow:auto">${TERMS}</div>`, ''], 0);
+    await capture(ctx, 'TAKE_SCREENSHOT_FULL');
+    const app = await readMarks(ctx);
+    check(app?.red.length === 1 && !app.blue.length, 'a page that is one fixed layer is not taken for a modal', app);
+  } finally {
+    await reloadTestPage(ctx);
+  }
+}
+
 export const CHECKS = [
   ['capture-copy', 'Captures go onto the clipboard and into Recent', checkCaptureCopy],
   ['recent', 'Recent captures: listed, copied, removed', checkRecent],
   ['image-diff', 'Image Diff: sizes, drag, a box left out', checkImageDiff],
   ['image-editor', 'Image editor: step numbers, redact, spotlight, copy on save', checkImageEditor],
   ['sizes', '📱 All sizes: four widths, the one that scrolls sideways, a sheet', checkSizes],
+  ['modal', 'an open modal stays in Full, Down, Segment and Element; Full holds all its text', checkModal],
 ];
