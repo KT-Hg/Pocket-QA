@@ -602,6 +602,12 @@ body[data-running] .last-run { display: none; }
 .run-history-table th, .run-history-table td { text-align: left; padding: 4px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
 .run-history-table th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--card); }
 .run-history-table td:nth-child(2) { white-space: nowrap; }
+.rh-run { cursor: pointer; }
+.rh-run:hover { background: var(--secondary-bg); }
+.rh-open, .rh-open:hover { display: block; width: auto; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; box-shadow: none; transform: none; }
+.rh-open::before { content: '▸ '; color: var(--muted); }
+.rh-open[aria-expanded="true"]::before { content: '▾ '; }
+.rh-more > td { padding-left: 14px; }
 .rh-passed { color: var(--success); white-space: nowrap; }
 .rh-failed { color: var(--danger); white-space: nowrap; }
 .rh-broken { color: var(--warning); white-space: nowrap; }

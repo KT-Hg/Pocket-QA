@@ -2,11 +2,14 @@
  * run/run-history.js — the last runs of the Last run card's scenario, as dots
  * (RUN_HISTORY_KEY, kept by bg/playback.js), what they say together (Flaky? or
  * failing since a run — shared/run-history.js), one run's line when its dot is
- * clicked, and the All runs window.
+ * clicked, and the All runs window, where a run opens to the variable values it
+ * used (shared/ui/run-values-list.js).
  */
 
 import { HISTORY_WINDOW, historyVerdict } from '../../shared/run-history.js';
+import { showRunValues } from '../../shared/ui/run-values-list.js';
 import { tallyText, verdictLabel } from '../../shared/verdict.js';
+import { ui } from '../ui-state.js';
 import { attachModalKeyHandlers, closeModal, openModal } from '../ui/modal.js';
 
 const MODAL = 'runHistoryModal';
@@ -81,7 +84,26 @@ export function renderHistory(entries) {
   document.getElementById('lastRunHistSum').textContent = _summary(shown);
 }
 
-/** The All runs window of the runs `getRuns()` gives: { name, entries }. */
+/** Open the values of a run under its row of the table, or close them. */
+async function _toggleValues(tr, button, scenarioId, entry) {
+  if (button.getAttribute('aria-expanded') === 'true') {
+    button.setAttribute('aria-expanded', 'false');
+    tr.nextElementSibling?.remove();
+    return;
+  }
+  button.setAttribute('aria-expanded', 'true');
+  const more = document.createElement('tr');
+  more.className = 'rh-more';
+  const cell = document.createElement('td');
+  cell.colSpan = tr.cells.length;
+  more.append(cell);
+  tr.after(more);
+  await showRunValues(cell, {
+    scenarioId, startedAt: entry.startedAt, rows: entry.rows, nameOf: (id) => ui.scenariosCache?.[id]?.name || id,
+  });
+}
+
+/** The All runs window of the runs `getRuns()` gives: { id, name, entries }, `id` their scenario's. */
 export function initRunHistory(getRuns) {
   const button = document.getElementById('lastRunHistAll');
   const table = document.getElementById('runHistoryTable');
@@ -92,7 +114,7 @@ export function initRunHistory(getRuns) {
   document.getElementById('runHistoryClose')?.addEventListener('click', close);
   button.addEventListener('click', (e) => {
     opener = e.currentTarget;
-    const { name, entries } = getRuns();
+    const { id, name, entries } = getRuns();
     document.getElementById('runHistoryName').textContent = `${name} · last ${entries.length} runs`;
     const row = (cells, tag = 'td') => {
       const tr = document.createElement('tr');
@@ -108,9 +130,20 @@ export function initRunHistory(getRuns) {
     table.replaceChildren(
       row([['When'], ['How'], ['Result'], ['First failure']], 'th'),
       // Newest first.
-      ...[...entries].reverse().map((x) => row([
-        [_when(x.endedAt), null, `took ${_took(x)}`], [_how(x)], [_result(x), `rh-${x.status}`], [_first(x)],
-      ])),
+      ...[...entries].reverse().map((x) => {
+        const tr = row([['', null, `took ${_took(x)}`], [_how(x)], [_result(x), `rh-${x.status}`], [_first(x)]]);
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'rh-open';
+        open.textContent = _when(x.endedAt);
+        open.title = 'The variable values this run used';
+        open.setAttribute('aria-expanded', 'false');
+        tr.cells[0].append(open);
+        tr.classList.add('rh-run');
+        // The whole row opens it; a click on the button comes here too.
+        tr.addEventListener('click', () => _toggleValues(tr, open, id, x));
+        return tr;
+      }),
     );
     openModal(MODAL, '#runHistoryClose');
   });

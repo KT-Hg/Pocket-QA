@@ -13,7 +13,8 @@ import { locatorsOf } from '../../shared/locator-order.js';
 import { normalizeVarName, writtenVarNames } from '../../shared/var-name.js';
 import { patternVarNames } from '../../shared/text-pattern.js';
 import { activeValue, parseRandomSpec, parsePickSpec } from '../../shared/var-spec.js';
-import { commentText, getUsedVarNames } from '../utils.js';
+import { commentText } from '../utils.js';
+import { getUsedVarNames } from '../../shared/var-used.js';
 import { blockSteps, mark, newStep } from './steps.js';
 import { CONDITION_TYPES } from './page-js.js';
 

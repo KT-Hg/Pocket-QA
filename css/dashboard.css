@@ -295,6 +295,8 @@ tbody tr.run-more-row td { height: auto; border-top: 0; padding: 2px 0 12px; }
 .run-more dd { margin: 0; font-size: 13px; font-weight: 600; }
 .run-more .err { margin: 0; padding: 10px 12px; border-radius: 6px; background: var(--surface); font-size: 14px; }
 .run-more .acts-row { margin: 0; }
+.run-values { max-height: 420px; overflow: auto; font-size: 13px; }
+.run-values h3 { margin: 0 0 4px; font-size: 12px; font-weight: 400; color: var(--muted); }
 
 /* Code */
 pre.code { margin: 0; padding: 14px 16px; background: var(--code-bg); color: var(--code-text); border-radius: 8px; font: 13px/1.6 var(--mono); overflow: auto; tab-size: 2; }

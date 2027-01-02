@@ -6,6 +6,7 @@
 
 import { DEFAULT_HOTKEYS, formatKeyEvent } from '../../popup/settings.js';
 import { clearRecent } from '../../shared/recent-captures.js';
+import { clearRunValues, runValuesSize } from '../../shared/run-values.js';
 import { bytes, plural, when } from '../format.js';
 import { $, $$, ask, btn, download, esc, titleRow, toast } from '../ui.js';
 import { send } from '../store.js';
@@ -128,16 +129,22 @@ export function data(r, ctx) {
           <div class="sw-row"><div class="what"><b>Scenarios and folders</b><span>One scenario, a folder or a file of them, as JSON.</span></div><div class="row-acts">${btn('Open', { href: '#/scenarios', cls: 'sm' })}</div></div>
           <div class="sw-row"><div class="what"><b>Highlights</b><span>Every highlight with its page, colour and note.</span></div><div class="row-acts">${btn('Export', { href: '#/highlights', cls: 'sm' })}</div></div>
           <div class="sw-row"><div class="what"><b>API requests</b><span>Postman Collection v2.1, from the API tests page.</span></div><div class="row-acts">${btn('Open', { href: '#/api', cls: 'sm' })}</div></div>
-          <div class="sw-row"><div class="what"><b>Full backup</b><span title="Everything in chrome.storage.local and sync. Pictures stay on this computer.">All settings and records, without pictures.</span></div><div class="row-acts">${btn('Download', { act: 'backup', cls: 'sm', ic: 'down' })}</div></div>
+          <div class="sw-row"><div class="what"><b>Full backup</b><span title="Everything in chrome.storage.local and sync. Pictures and the variable values of runs stay on this computer.">All settings and records, without pictures or run values.</span></div><div class="row-acts">${btn('Download', { act: 'backup', cls: 'sm', ic: 'down' })}</div></div>
         </div></section>
       <section class="card c12"><div class="card-head"><h2>What is stored</h2><div class="meta" id="keyCount"></div></div>
         <div class="table-wrap"><table class="stack fixed t-keys"><thead><tr><th>Key</th><th>Holds</th><th>Where</th><th class="num">Size</th></tr></thead><tbody id="keys"><tr><td colspan="4" class="muted">Reading…</td></tr></tbody></table></div></section>
       <section class="card c12" style="border-color:color-mix(in srgb,var(--bad) 40%,var(--border))"><div class="card-head"><h2>Start over</h2></div>
         <div class="sw-row"><div class="what"><b>Clear recent captures</b><span>Forgets the ${plural(m.captures.length, 'picture')} in the list. Files already saved stay.</span></div>${btn('Clear captures', { act: 'clear-caps', cls: 'danger sm' })}</div>
+        <div class="sw-row" style="margin-top:12px"><div class="what"><b>Clear run values</b><span>Forgets the variable values the last runs used. The runs stay in the history.</span></div>${btn('Clear values', { act: 'clear-values', cls: 'danger sm' })}</div>
         <div class="sw-row" style="margin-top:12px"><div class="what"><b>Delete all Pocket QA data</b><span>Scenarios, runs, schedules, highlights, variables, requests and settings. Download a backup first: this cannot be undone.</span></div>${btn('Delete everything', { act: 'wipe', cls: 'danger sm' })}</div></section>
     </div>`,
     async mount(el) {
       const file = $('#restoreFile', el);
+      const paintValues = async () => {
+        const { records, bytes: size } = await runValuesSize();
+        const row = $('#runValuesRow', el);
+        if (row) row.innerHTML = `<td class="mono">PocketQA_RunValues</td><td>Variable values of the last runs · ${records}</td><td class="muted">IndexedDB</td><td class="num">${bytes(size)}</td>`;
+      };
       file.onchange = async () => {
         const f = file.files[0];
         file.value = '';
@@ -161,11 +168,16 @@ export function data(r, ctx) {
           await clearRecent();
           toast('Recent captures cleared');
         }
+        if (a === 'clear-values' && await ask({ title: 'Clear run values?', body: '<p>Forgets the variable values the last runs used. The runs, their results and your variables stay.</p>', buttons: [['Clear values', true]], danger: true })) {
+          await clearRunValues();
+          await paintValues();
+          toast('Run values cleared');
+        }
         if (a === 'wipe') {
-          const typed = await ask({ title: 'Delete all Pocket QA data?', body: '<p>Every scenario, run, schedule, highlight, variable, API request, DB session and setting in this browser goes, and the recent captures with them. This cannot be undone.</p>', field: { label: 'Type DELETE to confirm', placeholder: 'DELETE' }, buttons: [['Delete everything', true]], danger: true });
+          const typed = await ask({ title: 'Delete all Pocket QA data?', body: '<p>Every scenario, run, schedule, highlight, variable, API request, DB session and setting in this browser goes, and the recent captures and run values with them. This cannot be undone.</p>', field: { label: 'Type DELETE to confirm', placeholder: 'DELETE' }, buttons: [['Delete everything', true]], danger: true });
           if (typed === null) return;
           if (typed !== 'DELETE') { toast('Nothing deleted: type DELETE to confirm'); return; }
-          await Promise.all([chrome.storage.local.clear(), chrome.storage.sync.clear(), clearRecent()]);
+          await Promise.all([chrome.storage.local.clear(), chrome.storage.sync.clear(), clearRecent(), clearRunValues()]);
           toast('All Pocket QA data deleted');
         }
       });
@@ -178,9 +190,10 @@ export function data(r, ctx) {
       const meter = (used, cap, label) => `<div style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;margin-bottom:6px"><b style="font-weight:600">${label}</b><span class="num muted">${bytes(used)} of ${bytes(cap)}</span></div><div class="meter" role="img" aria-label="${label}: ${bytes(used)} of ${bytes(cap)}"><i style="width:${Math.max(0.6, Math.min(100, (used / cap) * 100))}%"></i></div></div>`;
       $('#meters', el).innerHTML = meter(lb, chrome.storage.local.QUOTA_BYTES || 10485760, 'chrome.storage.local') + meter(sb, chrome.storage.sync.QUOTA_BYTES || 102400, 'chrome.storage.sync') + meter(m.capBytes, 50 * 1048576, 'Recent captures');
       $('#dataSum', el).textContent = `Everything Pocket QA keeps in this browser: ${bytes(lb + sb)} of settings and records, ${bytes(m.capBytes)} of recent captures.`;
-      $('#keyCount', el).textContent = plural(rows.length + 1, 'place');
+      $('#keyCount', el).textContent = plural(rows.length + 2, 'place');
       $('#keys', el).innerHTML = rows.map(([k, area, b]) => `<tr><td class="mono ellipsis">${esc(k)}</td><td class="ellipsis">${esc(HOLDS[k] || '—')}</td><td class="muted">storage.${area}</td><td class="num">${bytes(b)}</td></tr>`).join('')
-        + `<tr><td class="mono">PocketQA_Recent</td><td>Recent captures · ${m.captures.length}</td><td class="muted">IndexedDB</td><td class="num">${bytes(m.capBytes)}</td></tr>`;
+        + `<tr><td class="mono">PocketQA_Recent</td><td>Recent captures · ${m.captures.length}</td><td class="muted">IndexedDB</td><td class="num">${bytes(m.capBytes)}</td></tr><tr id="runValuesRow"></tr>`;
+      await paintValues();
     },
   };
 }

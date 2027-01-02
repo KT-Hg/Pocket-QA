@@ -778,7 +778,7 @@ export async function checkExportRun(ctx) {
   const extModule = (p) => pathToFileURL(join(EXT, p)).href;
   const { generateBookmarklet, toBookmarkletUrl } = await import(extModule('popup/export-bookmarklet.js'));
   const { generateSeleniumPy } = await import(extModule('popup/export-selenium.js'));
-  const { getUsedVarNames } = await import(extModule('popup/utils.js'));
+  const { getUsedVarNames } = await import(extModule('shared/var-used.js'));
   const noPython = await pythonMissing();
   if (noPython) console.log(`  – the Selenium runs are skipped: ${noPython}`);
   const pytestHere = !noPython && await hasPytest();

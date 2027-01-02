@@ -10,7 +10,8 @@
  * each action comes from the generator itself (popup/export/steps.js).
  */
 
-import { showToast, lockScroll, unlockScroll, escHtml, getUsedVarNames } from './utils.js';
+import { showToast, lockScroll, unlockScroll, escHtml } from './utils.js';
+import { getUsedVarNames } from '../shared/var-used.js';
 import { trapFocus } from './ui/focus.js';
 import { isAlwaysSwitch } from '../shared/switch-blocks.js';
 import { normalizeVarName } from '../shared/var-name.js';

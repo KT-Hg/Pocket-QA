@@ -34,6 +34,11 @@ Bug và giới hạn đã thấy nhưng chưa sửa. Mỗi mục nên sửa ở 
   đó). Run ở tab nền thì báo cáo ghi "No screenshot".
 - **Bug report lấy giá trị biến đã lưu, không phải giá trị lúc chạy** — `lastRun` không giữ chúng (biến Random, CSV,
   Read DOM có thể khác); báo cáo ghi rõ điều này.
+- **Giá trị variable của mỗi run (plan 28)** nằm trong IndexedDB `PocketQA_RunValues`, không vào backup. Mỗi scenario
+  giữ 20 lần chạy mới nhất, mỗi dòng CSV là một lần: CSV từ 20 dòng trở lên đẩy hết giá trị của các run trước, và dòng lỗi
+  nằm trước 20 dòng cuối chỉ còn trong file kết quả. Giá trị cắt ở 500 ký tự, mỗi lần chạy tối đa 16 KB. Mật khẩu nhận ra
+  qua dấu 🔒 của bước hoặc qua tên biến; mật khẩu nằm trong biến tên khác mà không gõ qua bước 🔒 thì vẫn được lưu. Scenario
+  chỉ chạy bằng CSV hay Sequence xem ở Dashboard → Runs (popup chỉ mở All runs từ thẻ Last run).
 - **Lỗi nằm trong scenario khác (Switch chạy vào):** bấm dòng lỗi trên thẻ Last run nhảy theo số bước trong scenario
   gốc, có thể trỏ nhầm hàng; trace và bug report thì kể lỗi trên bước Switch đó.
 - **Lần Resume không bao giờ ghi `✓ Finished · no checks`:** các Assert trước checkpoint đã chạy ở lần bị cắt, nên lần

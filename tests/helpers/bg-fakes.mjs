@@ -278,11 +278,13 @@ export function installNavigation(fake, tabs) {
 // ── IndexedDB ───────────────────────────────────────────────────────────────
 
 /**
- * Just enough IndexedDB for bg/idb-screenshots.js; every write lands in `fake.log`.
+ * Just enough IndexedDB for bg/idb-screenshots.js and shared/run-values.js (their
+ * stores have different names, so one map holds them all); every write lands in `fake.log`.
  * Set `failWrites` on the returned object to a store name to make its puts fail.
  */
 export function installIndexedDb(fake) {
   const stores = {};
+  const opened = new Set();
   const ctl = { stores, failWrites: null };
   const shown = (v) => JSON.stringify(showPictures(v));
   const db = {
@@ -315,6 +317,8 @@ export function installIndexedDb(fake) {
           }
           return request(() => { fake.log.push(`idb.put ${JSON.stringify([n, k])} ${shown(v)}`); stores[n].set(k, v); });
         },
+        getAllKeys: () => request(() => [...stores[n].keys()]),
+        delete: (k) => request(() => { fake.log.push(`idb.delete ${JSON.stringify([n, k])}`); stores[n].delete(k); }),
         count: () => request(() => stores[n].size),
         // One onsuccess per record, then one with no cursor: as csvResultReadAll walks it.
         openCursor: () => {
@@ -341,7 +345,8 @@ export function installIndexedDb(fake) {
       const req = { result: null, onsuccess: null, onupgradeneeded: null, onerror: null, onblocked: null };
       queueMicrotask(() => {
         req.result = db;
-        if (!Object.keys(stores).length) req.onupgradeneeded?.({ target: req });
+        if (!opened.has(name)) req.onupgradeneeded?.({ target: req });
+        opened.add(name);
         req.onsuccess?.({ target: req });
       });
       return req;

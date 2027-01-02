@@ -49,6 +49,8 @@ const RULES = [
   [['popup/export/', 'popup/export-modal.js', 'popup/export-bookmarklet.js', 'popup/export-selenium.js',
     'popup/export-playwright.js', 'popup/export-robot.js', 'popup/export-java.js'], ['export', 'export-run']],
   [['css/popup/10-motion-export-lock.css'], ['export']],
+  // The variables of a step: exports, CSV columns, ▶ a part, a run's values.
+  [['shared/var-used.js'], ['run', 'export', 'export-run', 'csv']],
   [['shared/file-export.js'], ['export', 'csv', 'api']],
   [['shared/var-suggest.js', 'popup/ui/var-suggest.js', 'popup/record/var-suggestions.js', 'css/var-suggest.css'], SUGGEST],
   [['popup/variables.js', 'css/popup/03-variables.css'], ['vars']],
@@ -59,6 +61,8 @@ const RULES = [
   // ⏸ Pauses: every step of a run started by hand goes through it; the run suite plays
   // those and checks the pauses (breakpoint, pause-panel, run-panel).
   [['bg/playback/breakpoints.js'], ['run']],
+  // The variable values of a run, noted while it plays and shown in All runs.
+  [['bg/playback/run-values.js', 'shared/run-values.js', 'shared/ui/run-values-list.js', 'css/run-values.css'], ['run', 'csv', 'dashboard']],
   [['popup/record/', 'popup/scenarios/', 'bg/handlers/folders.js', 'css/popup/02-action-list.css',
     'css/popup/04-lists-cards-forms.css', 'css/popup/12-switch-blocks.css'], ['editor', 'vars']],
   [['css/popup/07-switch-loop-csv.css'], ['editor', 'csv']],

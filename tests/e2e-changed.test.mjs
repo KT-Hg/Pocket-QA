@@ -19,6 +19,8 @@ test('a file of one area runs its suites, in suite order', () => {
   assert.deepEqual(run('popup/run/run-history.js', 'shared/run-history.js'), ['run', 'record']);
   assert.deepEqual(run('popup/scenarios/run-as.js'), ['run']);
   assert.deepEqual(run('bg/playback/breakpoints.js'), ['run']);
+  assert.deepEqual(run('shared/var-used.js'), ['run', 'export', 'export-run', 'csv']);
+  assert.deepEqual(run('bg/playback/run-values.js', 'shared/run-values.js', 'css/run-values.css'), ['run', 'csv', 'dashboard']);
   assert.deepEqual(run('shared/capture-sizes.js', 'bg/screenshot/sizes.js'), ['locate', 'capture']);
   assert.deepEqual(run('bg/cdp/run-session.js'), ['locate', 'run', 'capture']);
   assert.deepEqual(run('popup/run/play-range.js'), ['run', 'record']);

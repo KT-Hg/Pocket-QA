@@ -10,7 +10,8 @@ import { varValueDetail } from '../../shared/var-suggest.js';
 import { downloadBlob, downloadCsvText } from '../lib/download.js';
 import { attachVarSuggest } from '../ui/var-suggest.js';
 import { ui } from '../ui-state.js';
-import { getReadVarNames, showToast } from '../utils.js';
+import { showToast } from '../utils.js';
+import { getReadVarNames } from '../../shared/var-used.js';
 import { parseCSV } from './csv-parse.js';
 import { generateResultCsv, generateResultHtml, generateResultXlsx, generateResultZip } from './result-export.js';
 import { tallyText } from '../../shared/verdict.js';
@@ -21,7 +22,7 @@ import { tallyText } from '../../shared/verdict.js';
  * The ${names} the steps read that nothing gives a value: no CSV column, no Tools tab
  * variable (each row runs with those under its own columns) and no step of the scenario
  * itself (Read DOM, Screenshot → Variable). Same fields as playback substitutes — see
- * getReadVarNames in popup/utils.js.
+ * getReadVarNames in shared/var-used.js.
  */
 export function missingCsvColumns(actions, headers, tableNames) {
   const given = new Set([...headers, ...tableNames, ...(actions || []).flatMap(writtenVarNames)]);

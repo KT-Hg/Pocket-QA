@@ -271,9 +271,16 @@ export async function checkHistory(ctx) {
     ${list ? `runHistory[${JSON.stringify(id)}] = ${JSON.stringify(list)};` : `delete runHistory[${JSON.stringify(id)}];`}
     return chrome.storage.local.set({ runHistory }); })`);
   await setHistory(runs);
+  // What the failed Play and the CSV run used, as a run keeps it (shared/run-values.js); the first Play kept none.
+  const one = (name, text) => ({ name, changes: [{ step: 1, text }], total: 1 });
+  const keepValues = (page) => page.evaluate(`import(chrome.runtime.getURL('shared/run-values.js')).then(async (v) => {
+    const history = { ${JSON.stringify(id)}: ${JSON.stringify(runs)} };
+    await v.saveRunValues(${JSON.stringify(id)}, ${runs[1].startedAt}, [{ row: 0, vars: ${JSON.stringify([one('mail', '<img src=x>'), { name: 'password', hidden: true }])} }], history);
+    await v.saveRunValues(${JSON.stringify(id)}, ${runs[2].startedAt}, [6, 7].map((row) => ({ row, status: row === 7 ? 'failed' : 'passed', vars: [{ name: 'code', changes: [{ step: 1, text: 'c' + row }], total: 1 }] })), history); })`);
   const page = await open(ctx, `scenarios/${encodeURIComponent(id)}`);
   try {
     await sleep(PAGE_SETTLE_MS);
+    await keepValues(page);
     const card = await page.evaluate(`(() => { const c = document.getElementById('h-rh').closest('.card');
       return { dots: [...c.querySelectorAll('.dots a')].map((a) => a.title), rows: [...c.querySelectorAll('.rows a')].map((a) => a.textContent.replace(/\\s+/g, ' ')) }; })()`);
     check(card.dots.length === 4 && /^Failed · CSV/.test(card.dots[2]) && card.rows.length === 4 && /steps edited/.test(card.rows[0])
@@ -285,6 +292,10 @@ export async function checkHistory(ctx) {
       more: document.querySelector('.run-more')?.textContent.replace(/\\s+/g, ' ') || '' })`);
     check(opened.rows === 4 && opened.scenario === id && /2 checks · 1 check failed/.test(opened.more) && /#2 Toast — Expected Saved/.test(opened.more),
       'a run there opens the Runs page on its scenario, with that run opened: its checks and its failure', opened);
+    const values = () => page.evaluate(`document.querySelector('.run-values')?.innerText.replace(/\\s+/g, ' ') || ''`);
+    const used = await values();
+    const img = await page.evaluate(`!!document.querySelector('.run-values img')`);
+    check(used === 'Variables mail <img src=x> #1 password ••• not kept: it may be a password' && !img, 'with the variable values it used, page text as text', { used, img });
     await page.evaluate(`document.querySelector('tr.sel .pill-btn').click()`);
     await sleep(PAGE_SETTLE_MS);
     const closed = await page.evaluate(`!document.querySelector('.run-more') && !/[?&]run=/.test(location.hash)`);
@@ -296,6 +307,24 @@ export async function checkHistory(ctx) {
     await sleep(PAGE_SETTLE_MS);
     const found = await page.evaluate(`document.querySelectorAll('tr[data-run]').length`);
     check(found === 1, 'the search finds a run by its failure', { found });
+    await page.evaluate(`document.querySelector('tr[data-run] td:nth-child(4)').click()`);
+    await sleep(PAGE_SETTLE_MS);
+    const csv = await values();
+    check(csv === 'Variables Values kept for rows 6–7, of 10 played. Row 6 · ✓ Passed code c6 #1 Row 7 · ✗ Failed code c7 #1', 'a CSV run tells the values of the rows kept', csv);
+
+    // Data & backup → Clear values: the values go, the runs stay.
+    const rowText = `document.getElementById('runValuesRow')?.textContent || ''`;
+    await go(page, 'data');
+    const listed = await waitFor(page, `/last runs · [1-9]/.test(${rowText})`);
+    await page.evaluate(`document.querySelector('[data-act="clear-values"]').click()`);
+    await waitFor(page, `document.querySelector('dialog.dlg')`);
+    await page.evaluate(`document.querySelector('dialog.dlg .dlg-foot .btn.danger').click()`);
+    const cleared = await waitFor(page, `/last runs · 0/.test(${rowText})`);
+    await go(page, `runs?scenario=${encodeURIComponent(id)}`);
+    await page.evaluate(`document.querySelectorAll('tr[data-run] td:nth-child(4)')[1].click()`);
+    await sleep(PAGE_SETTLE_MS);
+    const after = { runs: await page.evaluate(`document.querySelectorAll('tr[data-run]').length`), text: await values() };
+    check(listed && cleared && after.runs === 4 && /No variable values kept/.test(after.text), 'Clear values forgets them and keeps the runs', { listed, cleared, after });
     if (page.errors().length) fail(`page errors: ${page.errors().join(' | ')}`);
   } finally {
     await page.close();

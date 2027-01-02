@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import vm from 'node:vm';
 import { parsePickIndex, pickItemIndex, pickIndexError, pickStrings } from '../shared/dropdown-pick.js';
 import { interpolateAction } from '../bg/interpolate.js';
-import { getReadVarNames } from '../popup/utils.js';
+import { getReadVarNames } from '../shared/var-used.js';
 
 const { generateBookmarklet } = await import('../popup/export-bookmarklet.js');
 const { generateSeleniumPy } = await import('../popup/export-selenium.js');

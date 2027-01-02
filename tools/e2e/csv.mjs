@@ -19,6 +19,7 @@
  *                 HTML report opens to its rows with no page error.
  *                 The first popup after the run opens the CSV card; the next one leaves
  *                 it closed (it used to open on every popup while results were kept)
+ *   csv-run-values  the variable values kept of CSV rows: the newest 20 of a scenario
  */
 
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -222,8 +223,55 @@ export async function checkCsvZipRun(ctx) {
   }
 }
 
+// The values of the last 20 plays of a scenario, each CSV row one: 5 rows, then 18, then
+// 24. Read from All runs, as after a Play (a CSV run alone has no Last run card).
+export async function checkCsvRunValues(ctx) {
+  await reloadTestPage(ctx);
+  const id = await makeScenario(ctx, 'e2e csv values', [
+    { type: 'input', selector: '#out', selectors: { css: '#out' }, value: '${code}', delay: 0 },
+    { type: 'assert', conditionType: 'textEquals', selector: '#bg1', selectors: { css: '#bg1' }, expectedValue: '${expect}', delay: 0 },
+  ]);
+  const playRows = async (tag, n, failing = 0) => {
+    const rows = Array.from({ length: n }, (_, i) => ({ code: `${tag}${i + 1}`, expect: i + 1 === failing ? 'nope' : 'bg1' }));
+    await ctx.web.bringToFront();
+    await ctx.send({ type: 'START_CSV_PLAYBACK', scenarioId: id, rows, delayBetween: 0, exportFormat: 'csv' });
+    await sleep(SETTLE_MS);
+    for (let waited = 0; waited < PLAY_TIMEOUT_MS && (await ctx.send({ type: 'GET_CSV_STATUS' }))?.active; waited += POLL_MS) await sleep(POLL_MS);
+    await sleep(SETTLE_MS);
+  };
+  // Every run of the scenario opened in All runs, newest first: its note and rows.
+  const read = async () => {
+    await ctx.ext.evaluate(`chrome.storage.local.set({ lastRun: { scenarioId: ${JSON.stringify(id)}, scenarioName: 'e2e csv values', startedAt: 1, endedAt: Date.now(), verdict: { status: 'passed' }, failures: [], actions: [] } })`);
+    const popup = await openPopup(ctx);
+    await popup.evaluate(`document.getElementById('lastRunHistAll').click(); document.querySelectorAll('.rh-open').forEach((b) => b.click())`);
+    await sleep(SETTLE_MS);
+    const runs = await popup.evaluate(`[...document.querySelectorAll('.rh-more')].map((m) => ({ note: m.querySelector('.rv-note').textContent,
+      rows: [...m.querySelectorAll('.rv-row')].map((r) => r.textContent), codes: [...m.querySelectorAll('.rv-list')].map((l) => l.querySelector('.rv-value').textContent) }))`);
+    if (popup.errors().length) fail(`popup errors: ${popup.errors().join(' | ')}`);
+    await popup.close();
+    return runs;
+  };
+  try {
+    await playRows('a', 5);
+    await playRows('b', 18, 3);
+    const two = await read();
+    check(two.length === 2 && two[0].codes.length === 18 && two[0].codes[0] === 'b1' && two[0].rows[2] === 'Row 3 · ✗ Failed'
+      && two[1].codes.join() === 'a4,a5' && two[1].note === 'Values kept for rows 4–5, of 5 played.',
+    '5 rows, then 18: the 18 new ones and the newest 2 of the old', two);
+    await playRows('c', 24);
+    const three = await read();
+    check(three.length === 3 && three[0].codes.length === 20 && three[0].codes[0] === 'c5' && three[0].codes[19] === 'c24'
+      && three[0].note === 'Values kept for rows 5–24, of 24 played.' && three.slice(1).every((r) => !r.codes.length && /made room for newer ones/.test(r.note)),
+    'then 24: its last 20; the runs before stay in the history, without values', three);
+  } finally {
+    await ctx.ext.evaluate(`chrome.storage.local.remove('lastRun')`);
+    await ctx.send({ type: 'DELETE_SCENARIO', scenarioId: id });
+  }
+}
+
 export const CHECKS = [
   ['csv-zip-advanced', 'The ZIP\'s Advanced section in the CSV card', checkCsvZipAdvanced],
   ['csv-zip-suggest', 'Variable suggestions in the ZIP Folder name', checkCsvZipSuggest],
   ['csv-zip-run', 'A CSV run downloaded as a ZIP with named folders', checkCsvZipRun],
+  ['csv-run-values', 'The variable values of the last 20 rows', checkCsvRunValues],
 ];

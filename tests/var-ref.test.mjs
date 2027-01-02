@@ -8,7 +8,7 @@ globalThis.chrome = new Proxy(() => {}, { get: (t, p) => (p === 'then' ? undefin
 
 const { normalizeVarRef } = await import('../shared/var-name.js');
 const { interpolateAction } = await import('../bg/interpolate.js');
-const { getUsedVarNames, getReadVarNames } = await import('../popup/utils.js');
+const { getUsedVarNames, getReadVarNames } = await import('../shared/var-used.js');
 
 test('normalizeVarRef', () => {
   assert.equal(normalizeVarRef('role'), '${role}');

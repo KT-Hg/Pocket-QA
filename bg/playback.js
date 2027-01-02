@@ -18,17 +18,18 @@ import { moveRunTo } from './playback/steps/switch-tab.js';
 import { ssWrite, ssClear, csvResultWrite, csvResultClear, csvResultReadAll } from './idb-screenshots.js';
 import { beginDbGuard, endDbGuard } from './dbguard.js';
 import { anyBlocks, getSwitchLayout, hasBlock, blockEnd, continueIndex, resumeSegments } from '../shared/switch-blocks.js';
-import { normalizeVarName, normalizeVarRef, selectorStrings, writtenVarNames } from '../shared/var-name.js';
-import { pickStrings } from '../shared/dropdown-pick.js';
-import { CHILD_COND_KEYS } from '../shared/child-cond.js';
+import { normalizeVarName } from '../shared/var-name.js';
+import { getUsedVarNames } from '../shared/var-used.js';
 import { failCountsText, partSpan, runVerdict, tallyText, tallyVerdicts, verdictLabel } from '../shared/verdict.js';
 import { LAST_RUN_KEY, LAST_RUN_SHOT_KEY, RUN_HISTORY_KEY } from '../shared/storage-keys.js';
 import { historyEntry, pushHistory } from '../shared/run-history.js';
+import { VALUES_KEEP, saveRunValues } from '../shared/run-values.js';
 import { captureFailureShot } from './screenshot/capture-tab.js';
 import { withRunPanelHidden } from './run-panel.js';
 import { isAnyPlaybackActive, runClaimed, runPause } from './run-state.js';
 import { startKeepalive, stopKeepalive } from './playback/keepalive.js';
 import { pauseBefore } from './playback/breakpoints.js';
+import { hideSecretValues, newRunValues, noteStepValues, valuesRecord } from './playback/run-values.js';
 import { notifyActionFailed, onActionFailed, recordFailure, FAIL_RETRY, FAIL_STOP } from './playback/failure-prompt.js';
 import { closeOpenSessions } from './cdp/session.js';
 import { holdRunSession, releaseRunSession } from './cdp/run-session.js';
@@ -262,13 +263,14 @@ function _watchRunTabs(tabRef, ctx, own) {
  * `tab`: the run's tab as a Switch case played one level up has it (steps/switch-tab.js):
  * { id, stack, opened, used, closedBack } — `id` moves with a ↗ Switch tab step, and
  * the levels share it. None: this call starts it on `tabId`.
+ * `values`: the variable values the run uses, for its history (playback/run-values.js); null keeps none.
  * `pause`: a run somebody started by hand (Play, Resume, a part) waits before the
  * steps set to pause, and after a ⤼ Step (playback/breakpoints.js).
  */
 export async function playActionsOnTab(tabId, actions, {
   vars = null, screenshotsResult = null, forceAutoSave = false, skipDownload = false,
   startFromIndex = 0, failedActions = null, depth = 0, endAtIndex = null, frames = null, strict = false,
-  screenshotNames = null, evidence = null, notes = null, tab = null, pause = false,
+  screenshotNames = null, evidence = null, notes = null, values = null, tab = null, pause = false,
 } = {}) {
   if (depth > 10) {
     console.error('[PLAYBACK] Max switch/nested-scenario depth (10) exceeded — aborting branch');
@@ -277,6 +279,7 @@ export async function playActionsOnTab(tabId, actions, {
   }
 
   const resolvedVars = resolveRandomVars(vars !== null ? vars : await getVariables());
+  if (values) hideSecretValues(values, actions);
   const tabRef = tab || { id: tabId, stack: [], opened: [], used: new Set(), closedBack: 0 };
   // The tab the run plays on, for its panel there (bg/run-panel.js).
   state.playback.tabId = tabRef.id;
@@ -334,7 +337,7 @@ export async function playActionsOnTab(tabId, actions, {
       vars: nestedVars, screenshotsResult, screenshotNames, forceAutoSave, skipDownload, startFromIndex: start,
       failedActions, depth: depth + 1, endAtIndex: end, strict: other ? other.strict : strict,
       frames: other ? [..._frames, { scenarioId: other.scenarioId, actionIndex: start, endAtIndex: end }] : _frames,
-      evidence, notes, tab: tabRef, pause,
+      evidence, notes, values, tab: tabRef, pause,
     }),
   });
 
@@ -369,7 +372,9 @@ export async function playActionsOnTab(tabId, actions, {
         // Each action type is a step in bg/playback/steps/; any other is played by
         // the content script.
         const step = STEPS.get(action.type) || runOnPage;
+        const played = values && noteStepValues(values, actions[i], i, resolvedVars, _otherId);
         const next = await step(ctx, i, action);
+        played?.();
         if (next === STOP) break;
         i = next;
       } catch (err) {
@@ -432,7 +437,7 @@ function _afterSwitch(actions, i) {
  * last): the innermost from the action after its checkpoint, then each outer
  * one after the Switch that entered the next. Variables carry over.
  */
-async function _resumeNested(tabId, scenarios, rootSwitchIdx, nested, { failedActions, evidence, notes }) {
+async function _resumeNested(tabId, scenarios, rootSwitchIdx, nested, { failedActions, evidence, notes, values }) {
   let vars = null;
   for (let k = nested.length - 1; k >= 0; k--) {
     const { scenarioId, actionIndex, endAtIndex = null } = nested[k];
@@ -447,7 +452,7 @@ async function _resumeNested(tabId, scenarios, rootSwitchIdx, nested, { failedAc
         vars, screenshotsResult: null, forceAutoSave: false, skipDownload: false,
         startFromIndex: seg.start, failedActions, depth: k + 1, endAtIndex: end,
         frames: [...outer, { scenarioId, actionIndex: seg.start, endAtIndex }],
-        strict: scenarios[scenarioId].clickThrough === false, evidence, notes, pause: true,
+        strict: scenarios[scenarioId].clickThrough === false, evidence, notes, values, pause: true,
       });
     }
   }
@@ -480,6 +485,7 @@ async function _resumeScenario(scenarioId, fromIndex, tabId, nested) {
   const failedActions = [];
   const evidence = { trace: [], loop: 1, shot: null };
   const notes = [];
+  const values = newRunValues();
   const startedAt = Date.now();
   let completed = false;
   try {
@@ -490,7 +496,7 @@ async function _resumeScenario(scenarioId, fromIndex, tabId, nested) {
     // Stopped inside another scenario a Switch went into: finish that first,
     // then go on here where the Switch (at the checkpoint's actionIndex) would.
     if (nested?.length) {
-      vars = await _resumeNested(tabId, scenarios, fromIndex - 1, nested, { failedActions, evidence, notes });
+      vars = await _resumeNested(tabId, scenarios, fromIndex - 1, nested, { failedActions, evidence, notes, values });
       fromIndex = _afterSwitch(actions, fromIndex - 1);
     }
     for (const seg of resumeSegments(actions, fromIndex)) {
@@ -498,7 +504,7 @@ async function _resumeScenario(scenarioId, fromIndex, tabId, nested) {
       vars = await playActionsOnTab(tabId, actions, {
         vars, screenshotsResult: null, forceAutoSave: false, skipDownload: false,
         startFromIndex: seg.start, failedActions, depth: 0, endAtIndex: seg.end,
-        strict: scenario.clickThrough === false, evidence, notes, pause: true,
+        strict: scenario.clickThrough === false, evidence, notes, values, pause: true,
       });
     }
     // Still active: not stopped, the tab not closed.
@@ -518,7 +524,7 @@ async function _resumeScenario(scenarioId, fromIndex, tabId, nested) {
     _saveLastRun(scenarioId, scenarios, {
       startedAt, loops: 1, completed, verdict, failures: failedActions, shot: evidence.shot, resumed: true, notes, runAs,
     });
-    await _addHistory(scenarioId, actions, { how: 'resume', startedAt, verdict, failures: failedActions });
+    await _addHistory(scenarioId, actions, { how: 'resume', startedAt, verdict, failures: failedActions, values: [valuesRecord(values)] });
     await _notifyVerdict(`"${scenario.name}"`, verdict,
       `"${scenario.name}" ${completed ? 'resumed & finished' : 'resumed, stopped before its end'}`);
     await endDbGuard(dbGuard);
@@ -561,8 +567,9 @@ function _saveLastRun(scenarioId, scenarios, run) {
 
 /**
  * A run of `scenarioId` that just ended, added to its history (shared/run-history.js):
- * `run` = { how, startedAt, verdict, failures, rows? }; `actions` as played. The
- * history of a scenario deleted since is dropped on the way.
+ * `run` = { how, startedAt, verdict, failures, rows?, values? }; `actions` as played.
+ * `values`: its records for shared/run-values.js, null for one without a variable.
+ * The history of a scenario deleted since is dropped on the way.
  */
 async function _addHistory(scenarioId, actions, run) {
   try {
@@ -574,6 +581,11 @@ async function _addHistory(scenarioId, actions, run) {
     const next = pushHistory(all, scenarioId, entry, new Set(Object.keys(live)));
     const failed = await new Promise((r) => chrome.storage.local.set({ [RUN_HISTORY_KEY]: next }, () => r(chrome.runtime.lastError?.message)));
     if (failed) throw new Error(failed);
+    const records = (run.values || []).filter(Boolean);
+    if (records.length) {
+      await saveRunValues(scenarioId, run.startedAt, records, next)
+        .catch((e) => console.warn('[PLAYBACK] Variable values not saved:', e?.message || e));
+    }
   } catch (e) {
     // A history that could not be written (storage full) never ends a run badly.
     console.warn('[PLAYBACK] Run history not saved:', e?.message || e);
@@ -624,6 +636,7 @@ async function _playScenario(scenarioId, loopCount, loopDelay, givenTabId, how) 
   const failedActions = [];
   const evidence = { trace: [], loop: 1, shot: null };
   const notes = [];
+  const values = newRunValues();
   const startedAt = Date.now();
   let completed = false;
   try {
@@ -640,7 +653,7 @@ async function _playScenario(scenarioId, loopCount, loopDelay, givenTabId, how) 
       evidence.loop = loop + 1;
       loopVars = await playActionsOnTab(tabId, actions, {
         vars: loopVars, screenshotsResult: null, forceAutoSave: false, skipDownload: false,
-        startFromIndex: 0, failedActions, strict: scenario.clickThrough === false, evidence, notes,
+        startFromIndex: 0, failedActions, strict: scenario.clickThrough === false, evidence, notes, values,
         pause: how === 'play',
       });
       if (loop < loops - 1 && loopDelay > 0) await runPause(loopDelay);
@@ -657,7 +670,7 @@ async function _playScenario(scenarioId, loopCount, loopDelay, givenTabId, how) 
     updateBadge();
     chrome.storage.local.remove('playbackCheckpoint');
     _saveLastRun(scenarioId, scenarios, { startedAt, loops, completed, verdict, failures: failedActions, shot: evidence.shot, notes, runAs });
-    await _addHistory(scenarioId, actions, { how, startedAt, verdict, failures: failedActions });
+    await _addHistory(scenarioId, actions, { how, startedAt, verdict, failures: failedActions, values: [valuesRecord(values)] });
     await _notifyVerdict(`"${scenario.name}"`, verdict, completed
       ? `"${scenario.name}" finished${loops > 1 ? ` (${loops} loops)` : ''}`
       : `"${scenario.name}" stopped before its end`);
@@ -764,13 +777,14 @@ async function _playSequenceItem(tabId, scenarioId, scenario, sequenceGoesOn) {
     actionIndex: 0, totalActions: actions.length,
   };
   const failures = [];
+  const values = newRunValues();
   const startedAt = Date.now();
   // Each scenario of a Sequence plays as its own Run as says.
   await _holdRunAs(tabId, scenario);
   try {
     await playActionsOnTab(tabId, actions, {
       vars: null, screenshotsResult: null, forceAutoSave: false, skipDownload: false,
-      startFromIndex: 0, failedActions: failures, strict: scenario.clickThrough === false,
+      startFromIndex: 0, failedActions: failures, strict: scenario.clickThrough === false, values,
     });
   } finally {
     await releaseRunSession();
@@ -778,7 +792,9 @@ async function _playSequenceItem(tabId, scenarioId, scenario, sequenceGoesOn) {
   // Still active: this scenario ran to its end — not stopped, its tab not closed.
   const completed = state.playback.active && sequenceGoesOn();
   state.playback.active = false;
-  await _addHistory(scenarioId, actions, { how: 'sequence', startedAt, verdict: runVerdict(failures, { completed }), failures });
+  await _addHistory(scenarioId, actions, {
+    how: 'sequence', startedAt, verdict: runVerdict(failures, { completed }), failures, values: [valuesRecord(values)],
+  });
   return failures;
 }
 
@@ -863,48 +879,6 @@ async function _playSequence(runList) {
 
 /* ── CSV Playback ───────────────────────────────────────────────────────────── */
 
-/**
- * Variable names a scenario actually touches. Only these are kept in the per-row
- * IndexedDB record, which is what the CSV/XLSX/HTML export turns into columns.
- *
- * The field list must stay in step with interpolateAction() in bg/interpolate.js
- * (selectors, targetSelectors and attrName included) — a
- * field that gets variables substituted but is not scanned here silently loses
- * its column. folderPath, fileName, fileNames and the idContains/classContains
- * conditions were missing, so a scenario uploading `${docFolder}/${invoiceFile}`
- * ran correctly but exported neither value.
- */
-function collectRelevantKeys(actions) {
-  const keys   = new Set();
-  const VAR_RE = /\$\{([^}]+)\}/g;
-  const FIELDS = [
-    'selector', 'value', 'url', 'code', 'expectedValue',
-    'folderPath', 'fileName',
-  ];
-
-  const scan = (v) => {
-    if (typeof v !== 'string') return;
-    let m; VAR_RE.lastIndex = 0;
-    while ((m = VAR_RE.exec(v)) !== null) keys.add(m[1]);
-  };
-
-  for (const a of actions) {
-    for (const f of FIELDS) scan(a[f]);
-    // A bare Switch name reads `${name}` at run time — see normalizeVarRef.
-    scan(normalizeVarRef(a.switchVar));
-    selectorStrings(a).forEach(scan);
-    scan(a.attrName);
-    if (Array.isArray(a.fileNames)) a.fileNames.forEach(scan);
-    pickStrings(a).forEach(scan);
-    if (a.conditions && typeof a.conditions === 'object') {
-      for (const f of CHILD_COND_KEYS) scan(a.conditions[f]);
-    }
-    // readdom and screenshot_tovar produce variables that are also "relevant".
-    for (const vn of writtenVarNames(a)) keys.add(vn);
-  }
-  return keys;
-}
-
 // Results go to IndexedDB one row at a time (O(1)/row vs the previous O(n²) array-rewrite approach).
 export async function startCsvPlayback(scenarioId, rows, delayBetween, exportFormat = 'csv', startRowIndex = 0) {
   if (refuseIfRecording()) return;
@@ -937,6 +911,8 @@ async function _playCsv(scenarioId, rows, delayBetween, exportFormat, startRowIn
   let dbGuard       = null;
   // Each row's first failure, with its row, for the run's history: the first decides.
   const rowFirsts   = [];
+  // The variable values of the last rows, for that history: no more than it keeps.
+  const rowValues   = [];
   const startedAt   = Date.now();
   let allRowsRan    = false;
 
@@ -967,7 +943,7 @@ async function _playCsv(scenarioId, rows, delayBetween, exportFormat, startRowIn
     if (dbGuard && dbGuard.refused) return;
 
     const actions      = scenario.actions || [];
-    const relevantKeys = collectRelevantKeys(actions);
+    const relevantKeys = getUsedVarNames(actions);
 
     // Collect screenshot varNames in action order, including nested scenarios
     // reached via Switch, so XLSX/HTML column headers match the full action sequence.
@@ -1045,10 +1021,11 @@ async function _playCsv(scenarioId, rows, delayBetween, exportFormat, startRowIn
       const screenshotsResult = {};
       const screenshotNames   = {};
       const failedActions     = [];
+      const values            = newRunValues();
       const finalVars = await playActionsOnTab(
         tabId, actions, {
           vars: rowVars, screenshotsResult, screenshotNames, forceAutoSave: true, skipDownload, startFromIndex: 0,
-          failedActions, strict: scenario.clickThrough === false,
+          failedActions, strict: scenario.clickThrough === false, values,
         },
       );
       // Still active: the row ran to its end — not stopped, its tab not closed.
@@ -1057,7 +1034,11 @@ async function _playCsv(scenarioId, rows, delayBetween, exportFormat, startRowIn
 
       completedRows++;
       if (failedActions.length > 0) failedRows++;
-      tally[runVerdict(failedActions, { completed: rowCompleted }).status]++;
+      const { status } = runVerdict(failedActions, { completed: rowCompleted });
+      tally[status]++;
+      const record = valuesRecord(values, i + 1);
+      if (record) rowValues.push({ ...record, status });
+      if (rowValues.length > VALUES_KEEP) rowValues.shift();
       if (failedActions.length) rowFirsts.push({ ...failedActions[0], row: i + 1 });
       Object.assign(state.csvPlayback, { doneRows: completedRows, failRows: failedRows });
 
@@ -1142,7 +1123,7 @@ async function _playCsv(scenarioId, rows, delayBetween, exportFormat, startRowIn
   // Nothing ran: missing scenario or no eligible tab, both already reported above.
   if (!scenario || tabId == null) return;
   await _addHistory(scenarioId, scenario.actions || [], {
-    how: 'csv', startedAt, verdict: runVerdict(rowFirsts, { completed: allRowsRan && !tally.stopped }), failures: rowFirsts, rows: tally,
+    how: 'csv', startedAt, verdict: runVerdict(rowFirsts, { completed: allRowsRan && !tally.stopped }), failures: rowFirsts, rows: tally, values: rowValues,
   });
 
   // Rows that failed or broke make it an alert, as for a single run (_notifyVerdict).

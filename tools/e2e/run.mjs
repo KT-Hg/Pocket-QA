@@ -706,6 +706,54 @@ export async function checkRunHistory(ctx) {
   await ctx.send({ type: 'DELETE_SCENARIO', scenarioId: other });
 }
 
+// The values of a run, opened from All runs: a Random one as it was typed, a Read DOM
+// that changed between two loops, page text shown as text — and a password never kept.
+export async function checkRunValues(ctx) {
+  await reloadTestPage(ctx);
+  await ctx.web.evaluate(`document.body.insertAdjacentHTML('beforeend', '<button id="rvInc">inc</button><b id="rvN">41</b><i id="rvHtml"></i><input id="rvPass" type="password">');
+    document.getElementById('rvInc').addEventListener('click', () => { document.getElementById('rvN').textContent++; });
+    document.getElementById('rvHtml').textContent = '<img src=x onerror=alert(1)>'`);
+  const before = await ctx.ext.evaluate(`chrome.storage.local.get('variables').then((x) => x.variables || {})`);
+  await ctx.send({ type: 'SAVE_VARIABLES', variables: { ...before, rvMail: '{random:alpha:12}', rvLogin: 'hunter2-e2e' } });
+  const at = (selector) => ({ selector, selectors: { css: selector }, delay: 0 });
+  const id = await makeScenario(ctx, 'e2e run values', [
+    { type: 'input', ...at('#out'), value: '${rvMail}' },
+    { type: 'click', ...at('#rvInc') },
+    { type: 'readdom', ...at('#rvN'), varName: 'rvOrder' },
+    { type: 'readdom', ...at('#rvHtml'), varName: 'rvText' },
+    { type: 'input', ...at('#rvPass'), value: '${rvLogin}', secret: true },
+  ]);
+  await ctx.web.bringToFront();
+  await ctx.send({ type: 'START_PLAYBACK_SCENARIO', scenarioId: id, loopCount: 2 });
+  await sleep(1_000);
+  for (let waited = 0; waited < 20_000 && (await ctx.send({ type: 'GET_EXTENSION_STATUS' }))?.playing; waited += POLL_MS) await sleep(POLL_MS);
+  await sleep(SETTLE_MS);
+  const typed = await ctx.web.evaluate(`({ mail: document.getElementById('out').value, pass: document.getElementById('rvPass').value })`);
+
+  const popup = await openPopup(ctx);
+  await popup.evaluate(`document.getElementById('lastRunHistAll').click()`);
+  await sleep(SETTLE_MS);
+  await popup.evaluate(`document.querySelector('#runHistoryTable .rh-open').click()`);
+  await sleep(SETTLE_MS);
+  const shown = await popup.evaluate(`({ open: document.querySelector('#runHistoryTable .rh-open').getAttribute('aria-expanded'),
+    lines: [...document.querySelectorAll('.rh-more .rv-list li')].map((li) => [...li.children].map((s) => s.textContent).join(' | ')),
+    img: !!document.querySelector('.rh-more img'), wide: document.querySelector('.run-history-wrap').scrollWidth > document.querySelector('.run-history-wrap').clientWidth })`);
+  check(typed.pass === 'hunter2-e2e' && typed.mail.length === 12 && shown.open === 'true' && !shown.img && !shown.wide
+    && JSON.stringify(shown.lines) === JSON.stringify([`rvMail | ${typed.mail} | #1`, 'rvOrder | 42 → 43 | #3 → #3',
+      'rvText | <img src=x onerror=alert(1)> | #4', 'rvLogin | ••• not kept: it may be a password']),
+  'a run opens to the values it used, a password only by its name', { typed, shown });
+  const stored = await popup.evaluate(`new Promise((r, j) => { const q = indexedDB.open('PocketQA_RunValues'); q.onerror = () => j(q.error);
+    q.onsuccess = () => { const g = q.result.transaction('values').objectStore('values').getAll(); g.onsuccess = () => { q.result.close(); r(JSON.stringify(g.result)); }; }; })`);
+  check(stored.includes('rvLogin') && !stored.includes('hunter2'), 'the password is nowhere in what is kept', stored);
+  await popup.evaluate(`document.querySelector('#runHistoryTable .rh-open').click()`);
+  const closed = await popup.evaluate(`document.querySelectorAll('.rh-more').length`);
+  check(closed === 0, 'clicked again, it closes', closed);
+  if (popup.errors().length) fail(`popup errors: ${popup.errors().join(' | ')}`);
+  await popup.close();
+  await ctx.send({ type: 'DELETE_SCENARIO', scenarioId: id });
+  await ctx.send({ type: 'SAVE_VARIABLES', variables: before });
+}
+
 // ▶ on the row numbers: click #3, Shift+click #4 → asked about ${lbl}, which #2
 // (Read DOM) sets → played with #2 first; then "Play only #5" from #5's menu.
 // Only those steps act on the page; the Last run says which part; no history.
@@ -898,6 +946,7 @@ export const CHECKS = [
   ['breakpoint', '⏸ ● Pause before a step, from the row numbers', checkBreakpoint],
   ['locator-check', '🩹 Steps whose locators disagree, and taking them again', checkLocatorCheck],
   ['run-history', '📈 The last runs of a scenario on the Last run card', checkRunHistory],
+  ['run-values', 'The variable values a run used, opened from All runs', checkRunValues],
   ['overlays', 'The countdown, failed-action prompt and segment bar, loaded when needed', checkOverlays],
   ['schedule', 'A scheduled run on its start URL', checkSchedule],
   ['assert', 'Assert: waited for, and a false one does not stop the run', checkAssert],

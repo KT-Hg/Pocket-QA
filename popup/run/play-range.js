@@ -18,7 +18,8 @@ import { writtenVarNames } from '../../shared/var-name.js';
 import { partSpan } from '../../shared/verdict.js';
 import { actionsEl, scenarioList } from '../dom.js';
 import { whenTabOn } from '../tab-activation.js';
-import { getReadVarNames, placeMenu, showConfirm, showToast } from '../utils.js';
+import { placeMenu, showConfirm, showToast } from '../utils.js';
+import { getReadVarNames } from '../../shared/var-used.js';
 
 let _anchor = null; // the row number clicked first: Shift+click another plays the steps between
 let _menu = null;

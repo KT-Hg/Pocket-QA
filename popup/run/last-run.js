@@ -212,7 +212,7 @@ export function initLastRun() {
   });
   _initBugReport(() => shown);
   initLocatorReview(() => shown, _showAction);
-  initRunHistory(() => ({ name: shown?.scenarioName || shown?.scenarioId || '', entries: history }));
+  initRunHistory(() => ({ id: shown?.scenarioId, name: shown?.scenarioName || shown?.scenarioId || '', entries: history }));
   load();
   clearBadge();
 }

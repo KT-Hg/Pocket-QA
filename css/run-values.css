@@ -1,0 +1,12 @@
+/* The variable values one run used (shared/ui/run-values-list.js): the popup's All runs and the dashboard's Runs. */
+.rv-list { list-style: none; margin: 0; padding: 2px 0 4px; }
+.rv-list li { display: flex; gap: 8px; padding: 2px 0; }
+.rv-name { flex: 0 0 28%; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.rv-value { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.rv-steps { flex: 0 1 auto; max-width: 30%; color: var(--muted); }
+.rv-note { margin: 0; color: var(--muted); }
+.rv-row { margin: 6px 0 0; font-weight: 600; }
+.rv-passed { color: var(--success, var(--ok)); }
+.rv-failed { color: var(--danger, var(--bad)); }
+.rv-broken { color: var(--warning, var(--warn)); }
+.rv-stopped { color: var(--muted); }

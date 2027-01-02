@@ -13,6 +13,7 @@ import { importWarning, withMinVersion } from '../../shared/scenario-file.js';
 import { safeFileName } from '../../popup/lib/download.js';
 import { activeValue } from '../../shared/var-spec.js';
 import { failCountsText, tallyText } from '../../shared/verdict.js';
+import { showRunValues } from '../../shared/ui/run-values-list.js';
 import { fmtDay, plural, secs, when } from '../format.js';
 import { $, ask, btn, dots, download, esc, icon, setQuery, stepHtml, titleRow, toast, vPill, vText } from '../ui.js';
 import { send } from '../store.js';
@@ -50,6 +51,7 @@ function runMore(x, m) {
   return `<div class="run-more">
     <dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
     ${x.msg ? `<p class="err">${x.row ? `<b>Row ${x.row}</b> · ` : ''}${x.step ? `<b>#${x.step}${x.label ? ` ${esc(x.label)}` : ''}</b>${of ? ` in <a href="${href(of)}">${esc(of.name)}</a>` : ''} — ` : ''}${esc(x.msg)}</p>` : ''}
+    <section class="run-values" aria-label="Variables"><h3>Variables</h3><div></div></section>
     <div class="acts-row">${btn('Open scenario', { href: href(x.scenario), cls: 'sm' })}${lastCsv ? btn('Rows of this run', { href: '#/schedules?tab=csv', cls: 'sm' }) : ''}${btn('Play in browser', { act: 'play-run', cls: 'sm', ic: 'play', attrs: `data-scenario="${esc(x.scenario.id)}"` })}</div>
   </div>`;
 }
@@ -280,6 +282,11 @@ export function runs(r, { m }) {
       const search = () => setQuery({ q: rq.value.trim() || null, limit: null, run: null });
       rq.addEventListener('change', search);
       rq.addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
+      const values = $('.run-values > div', el);
+      const shown = m.runs.find((x) => x.id === open);
+      if (values && shown) {
+        showRunValues(values, { scenarioId: shown.scenario.id, startedAt: shown.at, rows: shown.rows, nameOf: (id) => m.byId[id]?.name || id });
+      }
       // After the router has put back where the lists were, and the page's own scroll at the top.
       requestAnimationFrame(() => $('tr.sel', el)?.scrollIntoView({ block: 'nearest' }));
       el.addEventListener('click', (e) => {
