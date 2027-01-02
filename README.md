@@ -73,7 +73,7 @@ a CSV run, as the [Run history](#run-history) reads it: a CSV run's failed rows 
 | Runs | `#/runs?scenario=<id>&run=<id>` | Every scenario's runs, by verdict, folder, scenario, how they started (Play, schedule, sequence, CSV, resume) and a search of the scenario or the failure. A run's verdict opens it under its row: its checks, a CSV run's rows, the failing step and why, Play again; CSV export of what is shown |
 | Schedules | `#/schedules` | Today's runs on a line, the schedules (on / off, add, edit, delete), the last CSV run row by row |
 | Captures | `#/captures` | Recent captures: copy, save again, edit, compare, remove; open an image, capture a tab |
-| Image editor · Image diff | `#/editor?capture=<id>` · `#/diff?a=<id>&b=<id>` | The editor (`editor.html` in a frame) on a capture; two captures compared (pink, drag, blink, side by side) |
+| Image editor · Image diff | `#/editor?capture=<id>` · `#/diff?a=<id>&b=<id>` | The editor (`editor.html` in a frame) on a capture; two captures compared (pink, drag, blink, side by side). Each side also takes a picture dropped on it, pasted with Ctrl+V, from Browse file or From clipboard; two files at once fill A and B. They join Recent captures |
 | Highlights | `#/highlights` | Highlights by page and colour, notes, URL patterns |
 | Variables | `#/variables` | The global variables, all four kinds, rename everywhere |
 | Export code | `#/export?scenario=<id>&lang=<js\|py\|pw\|rf\|java>` | The Export Code card and its preview (`export.html` in a frame) |

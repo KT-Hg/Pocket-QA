@@ -24,6 +24,9 @@
  *                 of steps, a dot tells its run; a run there opens the Runs page on its scenario
  *                 with that run opened; its verdict closes it, another row opens; the search finds
  *                 a run by its failure
+ *   dash-diff     Image diff with no capture offers two drop zones; a picture dropped on A, then
+ *                 one pasted, are compared; one dropped on A replaces only A; two at once fill both;
+ *                 Browse file and From clipboard fill their own side; a file that is not a picture changes nothing
  */
 
 import { sleep } from '../lib/cdp-browser.mjs';
@@ -301,6 +304,57 @@ export async function checkHistory(ctx) {
   }
 }
 
+export async function checkDiffPictures(ctx) {
+  const clear = () => ctx.ext.evaluate(`import('./shared/recent-captures.js').then((m) => m.clearRecent())`);
+  await clear();
+  const page = await open(ctx, 'diff');
+  // give(how, target, [[name, colour]]): PNGs of one colour (no colour: a text file) dropped or pasted on `target`.
+  const give = (how, target, files) => page.evaluate(`(async () => {
+    const dt = new DataTransfer();
+    for (const [name, colour] of ${JSON.stringify(files)}) {
+      if (!colour) { dt.items.add(new File(['x'], name, { type: 'text/plain' })); continue; }
+      const c = new OffscreenCanvas(60, 40), x = c.getContext('2d'); x.fillStyle = colour; x.fillRect(0, 0, 60, 40);
+      dt.items.add(new File([await c.convertToBlob({ type: 'image/png' })], name, { type: 'image/png' }));
+    }
+    const o = { bubbles: true, cancelable: true }, t = document.querySelector(${JSON.stringify(target)});
+    t.dispatchEvent(${how === 'paste' ? `new ClipboardEvent('paste', { ...o, clipboardData: dt })` : `new DragEvent('drop', { ...o, dataTransfer: dt })`});
+  })()`);
+  const picked = `['pa', 'pb'].map((i) => document.getElementById(i)?.selectedOptions[0]?.textContent.split(' · ').pop()).join(' | ')`;
+  const sum = `document.getElementById('diffSum')?.textContent || ''`;
+  const shows = async (names, text, what) => check(await waitFor(page, `${picked} === ${JSON.stringify(names)} && ${text}.test(${sum})`), what, { picked: await page.evaluate(picked), sum: await page.evaluate(sum) });
+  try {
+    await shows('No picture yet | No picture yet', /Add them here/, 'with no capture, Image diff offers two drop zones');
+    await give('drop', '[data-slot="a"] .drop', [['red.png', '#f00']]);
+    await shows('red.png | No picture yet', /Add them here/, 'a picture dropped on A is A, and B still waits');
+    await give('paste', 'body', [['blue.png', '#00f']]);
+    await shows('red.png | blue.png', /^100/, 'a pasted picture fills the empty side and the two are compared');
+    await give('drop', '[data-slot="a"] .drop', [['blue2.png', '#00f']]);
+    await shows('blue2.png | blue.png', /No pixel changed/, 'a picture dropped on A replaces only A');
+    await give('drop', '#diffStage', [['one.png', '#0f0'], ['two.png', '#fff']]);
+    await shows('one.png | two.png', /^100/, 'two pictures dropped at once are A and B');
+    // Browse file on B, its file chosen as the file window would; then From clipboard on A, with a clipboard of the test's own.
+    await page.evaluate(`(async () => {
+      const png = (colour) => { const c = new OffscreenCanvas(60, 40), x = c.getContext('2d'); x.fillStyle = colour; x.fillRect(0, 0, 60, 40); return c.convertToBlob({ type: 'image/png' }); };
+      const input = document.getElementById('diffFile'), dt = new DataTransfer();
+      dt.items.add(new File([await png('#0f0')], 'browsed.png', { type: 'image/png' }));
+      input.click = () => { input.files = dt.files; input.dispatchEvent(new Event('change')); };
+      const blob = await png('#000');
+      navigator.clipboard.read = async () => [new ClipboardItem({ 'image/png': blob })];
+      document.querySelector('[data-slot="b"] [data-act="browse"]').click();
+    })()`);
+    await shows('one.png | browsed.png', /No pixel changed/, 'Browse file on B replaces only B');
+    await page.evaluate(`document.querySelector('[data-slot="a"] [data-act="clip"]').click()`);
+    await shows('clipboard.png | browsed.png', /^100/, 'From clipboard on A replaces only A');
+    await give('drop', '[data-slot="b"] .drop', [['notes.txt', null]]);
+    await sleep(PAGE_SETTLE_MS);
+    await shows('clipboard.png | browsed.png', /^100/, 'a file that is not a picture changes nothing');
+    if (page.errors().length) fail(`page errors: ${page.errors().join(' | ')}`);
+  } finally {
+    await page.close();
+    await clear();
+  }
+}
+
 export const CHECKS = [
   ['dash-routes', 'Every dashboard page at three sizes', checkRoutes],
   ['dash-data', 'The dashboard reads the storage and writes through the worker', checkData],
@@ -310,4 +364,5 @@ export const CHECKS = [
   ['dash-pill', 'The popup’s dashboard button shows how many scenarios fail', checkPill],
   ['dash-runs-seen', 'The sidebar’s Runs count goes once the Runs page is opened', checkRunsSeen],
   ['dash-history', 'A scenario’s run history opens its runs, each with what went wrong', checkHistory],
+  ['dash-diff', 'Image diff takes pictures dropped and pasted', checkDiffPictures],
 ];

@@ -381,6 +381,15 @@ pre.code { margin: 0; padding: 14px 16px; background: var(--code-bg); color: var
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
 .split figure { margin: 0; } .split figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
 .pickers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pickers label { font-size: 13px; font-weight: 500; }
+/* Where a picture is dropped: one row once both are there, tall while one is missing. */
+.drop { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 8px 10px; border: 2px dashed var(--control); border-radius: 10px; background: var(--raised); font-size: 13px; cursor: pointer; }
+.drop-text { display: flex; flex-wrap: wrap; gap: 0 6px; }
+.drop-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.drop kbd { font: 600 11px var(--mono); padding: 1px 5px; border: 1px solid var(--control); border-radius: 4px; color: var(--text); }
+.drop:hover, .over > .drop { border-color: var(--primary); background: var(--primary-soft); }
+.pickers.wait .drop { flex-direction: column; justify-content: center; min-height: 220px; text-align: center; font-size: 14px; }
+.pickers.wait .drop-text { flex-direction: column; gap: 6px; }
 
 /* Highlights */
 .hl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 12px; border-radius: 8px; background: var(--raised); border-left: 4px solid; }

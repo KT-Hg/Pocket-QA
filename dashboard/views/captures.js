@@ -1,7 +1,8 @@
 /**
  * captures.js — Captures (the Recent captures list, one shown large), Image
  * editor (editor.html in a frame, on one capture) and Image diff (two captures
- * compared pixel by pixel with shared/pixel-diff.js, as the popup's diff does).
+ * compared pixel by pixel with shared/pixel-diff.js, as the popup's diff does;
+ * a picture dropped, pasted or opened there joins the Recent captures first).
  */
 
 import { addRecent, getRecent, removeRecent } from '../../shared/recent-captures.js';
@@ -130,31 +131,102 @@ function areas(out, W, H, C = 16) {
   return boxes;
 }
 
+const SLOTS = [['a', 'A · before'], ['b', 'B · after']];
+
+/**
+ * Keep the pictures in `files` and show them: one in `slot`, two as A and B.
+ * `shown` is the pair on the page ({ a, b } ids), so the other side stays as it is.
+ */
+async function addPictures(files, slot, shown) {
+  const pics = [...files].filter((f) => f.type.startsWith('image/')).slice(0, 2);
+  if (!pics.length) { toast('Only image files are supported'); return; }
+  const next = { ...shown };
+  try {
+    for (const [i, f] of pics.entries()) next[pics.length === 2 ? SLOTS[i][0] : slot] = await addRecent({ blob: f, kind: 'Opened', name: f.name });
+  } catch { toast('Could not read that image'); return; }
+  // Adding one drops the oldest captures past 20 or 50 MB, maybe the other side of this pair.
+  for (const k of ['a', 'b']) if (next[k] != null && !(await getRecent(next[k]))) { next[k] = null; toast(`${k.toUpperCase()} is no longer kept: the list holds 20 captures or 50 MB`); }
+  document.activeElement?.blur(); // a focused list would hold back the redraw (refresh() in app.js)
+  setQuery(next);
+}
+
+/** Drop, Ctrl V, Browse file and From clipboard on the two pickers. Returns its cleanup. */
+function wirePictures(el, shown) {
+  const file = $('#diffFile', el);
+  const picks = $$('[data-slot]', el);
+  let slot = 'a';
+  const free = () => (shown.a == null ? 'a' : 'b');
+  const add = (files, to) => addPictures(files, to, shown);
+  file.onchange = () => { const files = [...file.files]; file.value = ''; if (files.length) add(files, slot); };
+  el.addEventListener('click', async (e) => {
+    const pick = e.target.closest('[data-slot]');
+    if (!pick) return;
+    slot = pick.dataset.slot;
+    if (e.target.closest('[data-act="clip"]')) {
+      let blob;
+      try {
+        for (const it of await navigator.clipboard.read()) { const type = it.types.find((t) => t.startsWith('image/')); if (type) { blob = await it.getType(type); break; } }
+      } catch { toast('Press Ctrl+V to paste an image from the clipboard'); return; }
+      if (blob) add([new File([blob], 'clipboard.png', { type: blob.type })], pick.dataset.slot);
+      else toast('No image on the clipboard: copy an image first');
+    } else if (e.target.closest('.drop')) file.click();
+  });
+  // The whole page takes a drop: a file let go beside a picker would replace the dashboard.
+  const mark = (on) => picks.forEach((p) => p.classList.toggle('over', on.includes(p.dataset.slot)));
+  const at = (e) => e.target.closest?.('[data-slot]')?.dataset.slot || free();
+  const isFile = (e) => e.dataTransfer?.types.includes('Files');
+  el.addEventListener('dragover', (e) => { if (!isFile(e)) return; e.preventDefault(); mark(e.dataTransfer.items.length > 1 ? 'ab' : at(e)); });
+  el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget)) mark(''); });
+  el.addEventListener('drop', (e) => { if (!isFile(e)) return; e.preventDefault(); mark(''); add(e.dataTransfer.files, at(e)); });
+  // Ctrl V goes to the picker under the pointer or holding the focus, else to the empty one, else B.
+  const onPaste = (e) => {
+    if (!el.isConnected || e.target.closest?.('input:not([type="range"]), textarea')) return;
+    const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+    if (!files.length) { toast('No image on the clipboard: copy an image first'); return; }
+    e.preventDefault();
+    add(files.slice(0, 1), (picks.find((p) => p.matches(':hover')) || picks.find((p) => p.matches(':focus-within')))?.dataset.slot || free());
+  };
+  document.addEventListener('paste', onPaste);
+  return () => document.removeEventListener('paste', onPaste);
+}
+
+/** The A and B boxes: a list of the captures kept, and where a picture is dropped, pasted or opened. */
+function pickers(m, a, b) {
+  const opt = (sel) => (sel ? '' : '<option value="" selected>No picture yet</option>') + m.captures.map((c) => `<option value="${c.id}" ${c.id === sel?.id ? 'selected' : ''}>${esc(label(c, m.now))} · ${esc(capName(c))}</option>`).join('');
+  return `<div class="pickers ${a && b ? '' : 'wait'}" style="margin-bottom:14px">${SLOTS.map(([k, name]) => `
+      <div class="field" data-slot="${k}"><label for="p${k}">${name}</label><select id="p${k}" ${m.captures.length ? '' : 'disabled'}>${opt(k === 'a' ? a : b)}</select>
+        <div class="drop"><span class="drop-text"><b>Drag &amp; drop an image here</b><span class="muted">or press <kbd>Ctrl+V</kbd> to paste</span></span>
+          <span class="drop-acts">${btn('Browse file', { act: 'browse', cls: 'sm', ic: 'folder', attrs: `aria-label="Browse file for ${k.toUpperCase()}"` })}${btn('From clipboard', { act: 'clip', cls: 'sm', ic: 'copy', attrs: `aria-label="From clipboard to ${k.toUpperCase()}"` })}</span></div></div>`).join('')}
+    </div>`;
+}
+
 export function diff(r, ctx) {
   const { m } = ctx;
-  if (m.captures.length < 2) return { title: 'Image diff', html: `${titleRow({ h1: 'Image diff', sub: 'Two captures compared pixel by pixel.' })}<div class="empty">Take two captures of a page to compare them. ${plural(m.captures.length, 'capture')} kept now.</div>` };
   const find = (k) => m.captures.find((c) => String(c.id) === r.qs.get(k));
-  const b = find('b') || m.captures[0], a = find('a') || m.captures.find((c) => c.id !== b.id);
+  let a = find('a'), b = find('b');
+  b ||= m.captures.find((c) => c !== a);
+  a ||= m.captures.find((c) => c !== b);
+  const ready = a && b;
   const mode = r.qs.get('mode') || 'pink';
-  const opt = (sel) => m.captures.map((c) => `<option value="${c.id}" ${c.id === sel.id ? 'selected' : ''}>${esc(label(c, m.now))} · ${esc(capName(c))}</option>`).join('');
   return {
     title: 'Image diff',
-    html: `${titleRow({ h1: 'Image diff', sub: '<span id="diffSum">Comparing…</span>',
-      acts: `${btn('Swap', { act: 'swap', ic: 'refresh' })}${btn('Save result', { act: 'diff-save', cls: 'primary', ic: 'down' })}` })}
-    <div class="pickers" style="margin-bottom:14px">
-      <label class="field"><span>A · before</span><select id="pa">${opt(a)}</select></label>
-      <label class="field"><span>B · after</span><select id="pb">${opt(b)}</select></label>
-    </div>
-    <div class="toolbar"><div class="seg" role="group" aria-label="How to look">${[['pink', 'Pink'], ['drag', 'Drag'], ['blink', 'Blink'], ['side', 'Side by side']].map(([k, l]) => `<button aria-pressed="${mode === k}" data-q="mode=${k}">${l}</button>`).join('')}</div>
+    html: `${titleRow({ h1: 'Image diff', sub: `<span id="diffSum">${ready ? 'Comparing…' : 'Two pictures compared pixel by pixel. Add them here, or take captures of a page.'}</span>`,
+      acts: ready ? `${btn('Swap', { act: 'swap', ic: 'refresh' })}${btn('Save result', { act: 'diff-save', cls: 'primary', ic: 'down' })}` : '' })}
+    <input type="file" id="diffFile" accept="image/*" multiple hidden>
+    ${pickers(m, a, b)}
+    ${ready ? `    <div class="toolbar"><div class="seg" role="group" aria-label="How to look">${[['pink', 'Pink'], ['drag', 'Drag'], ['blink', 'Blink'], ['side', 'Side by side']].map(([k, l]) => `<button aria-pressed="${mode === k}" data-q="mode=${k}">${l}</button>`).join('')}</div>
       <span class="grow"></span><label class="muted" for="thr">Ignore changes under</label><input type="range" id="thr" min="0" max="120" value="10" style="width:140px"><span class="num muted" id="thrv">10</span></div>
     <div class="stage" id="diffStage"></div>
-    <p class="muted" style="margin-top:10px;font-size:13px">${mode === 'drag' ? 'Drag on the picture, or use ← and →, to move the line between A and B.' : mode === 'blink' ? 'A and B take turns every 0.6 s.' : mode === 'pink' ? 'Changed pixels in pink, boxed by area; the rest dimmed.' : ''}</p>`,
+    <p class="muted" style="margin-top:10px;font-size:13px">${mode === 'drag' ? 'Drag on the picture, or use ← and →, to move the line between A and B.' : mode === 'blink' ? 'A and B take turns every 0.6 s.' : mode === 'pink' ? 'Changed pixels in pink, boxed by area; the rest dimmed.' : ''}</p>` : ''}`,
     async mount(el) {
       let timer, thr = 10, split = 0.5;
       const stage = $('#diffStage', el);
-      const off = () => clearInterval(timer);
+      const unwire = wirePictures(el, { a: a?.id, b: b?.id });
+      const stop = () => clearInterval(timer);
+      const off = () => { stop(); unwire(); };
       $('#pa', el).onchange = (e) => setQuery({ a: e.target.value });
       $('#pb', el).onchange = (e) => setQuery({ b: e.target.value });
+      if (!ready) return off;
       el.addEventListener('click', (e) => {
         const act = e.target.closest('[data-act]')?.dataset.act;
         if (act === 'swap') setQuery({ a: b.id, b: a.id });
@@ -177,7 +249,7 @@ export function diff(r, ctx) {
       const A = draw(ba), B = draw(bb);
       const da = A.getContext('2d').getImageData(0, 0, W, H).data, db = B.getContext('2d').getImageData(0, 0, W, H).data;
       const show = () => {
-        off();
+        stop();
         const res = diffPixels(da, db, W, H, { threshold: thr });
         const boxes = res.changed ? areas(res.out, W, H) : [];
         $('#diffSum', el).innerHTML = res.changed ? `<b>${pct(res.changed / res.total, 2)}</b> of the pixels changed (${res.changed.toLocaleString('en')} of ${res.total.toLocaleString('en')}), in ${plural(boxes.length, 'area')}. A is ${esc(when(a.at, m.now))}, B is ${esc(when(b.at, m.now))}.${k < 1 ? ' Compared at a smaller size.' : ''}` : 'No pixel changed: A and B are the same picture.';
